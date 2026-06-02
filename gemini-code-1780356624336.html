@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ölçeklenebilir IoT Kenar Bilişim Simülasyonu</title>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #1a1a24; color: #e0e0e0; margin: 0; padding: 20px; }
+        h1 { text-align: center; color: #4facfe; margin-bottom: 5px; }
+        p.subtitle { text-align: center; color: #888; margin-top: 0; margin-bottom: 25px; font-size: 14px; }
+        
+        .controls-card { background: #232332; padding: 20px; border-radius: 10px; margin-bottom: 25px; display: flex; justify-content: space-between; align-items: center; box-shadow: 0 4px 15px rgba(0,0,0,0.4); border-left: 4px solid #4facfe; }
+        .control-group { display: flex; flex-direction: column; gap: 10px; flex: 1; padding: 0 20px; }
+        .control-group:not(:last-child) { border-right: 1px solid #3a3a50; }
+        
+        label { font-weight: bold; color: #00f2fe; display: flex; justify-content: space-between; }
+        input[type="range"] { width: 100%; cursor: pointer; accent-color: #4facfe; }
+        
+        button { background: #4facfe; border: none; padding: 12px 20px; color: white; font-size: 15px; border-radius: 5px; cursor: pointer; transition: 0.3s; font-weight: bold; width: 100%; }
+        button:hover { background: #00f2fe; }
+        button.danger { background: #ff4b4b; }
+        button.danger:hover { background: #ff7676; }
+        
+        .simulation-container { display: flex; justify-content: space-between; gap: 20px; }
+        .panel { background: #232332; border-radius: 10px; padding: 20px; width: 48%; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; box-shadow: 0 4px 15px rgba(0,0,0,0.3); }
+        .panel h2 { color: #fff; border-bottom: 2px solid #3a3a50; padding-bottom: 10px; text-align: center; width: 100%; margin-top: 0; }
+        
+        canvas { background: #111118; border-radius: 8px; margin: 15px 0; border: 1px solid #2a2a35; width: 100%; height: 250px; }
+        
+        .stats { width: 100%; background: #111118; padding: 15px; border-radius: 8px; box-sizing: border-box; border: 1px solid #2a2a35; }
+        .stats div { display: flex; justify-content: space-between; margin-bottom: 10px; font-size: 14px; align-items: center; }
+        .stats div span.label { color: #a0a0b0; }
+        .stats div span.value { font-weight: bold; font-family: 'Courier New', Courier, monospace; font-size: 16px; }
+        
+        .value.cloud { color: #ff9a9e; }
+        .value.edge { color: #a18cd1; }
+        
+        /* Bar Grafikleri */
+        .meter-container { width: 50%; background: #2a2a35; border-radius: 4px; height: 10px; overflow: hidden; }
+        .meter-fill { height: 100%; transition: width 0.2s, background-color 0.2s; }
+        .status-badge { padding: 4px 10px; border-radius: 4px; font-size: 12px; font-weight: bold; width: 100%; text-align: center; display: inline-block; box-sizing: border-box;}
+        .status-normal { background: rgba(40, 167, 69, 0.2); color: #28a745; border: 1px solid #28a745; }
+        .status-alert { background: rgba(220, 53, 69, 0.2); color: #ff4b4b; border: 1px solid #dc3545; animation: pulse 1s infinite; }
+        
+        @keyframes pulse { 0% { opacity: 1; } 50% { opacity: 0.6; } 100% { opacity: 1; } }
+    </style>
+</head>
+<body>
+
+    <h1>IoT Ölçeklenebilirlik ve Karar Destek Simülasyonu</h1>
+    <p class="subtitle">Çoklu Biyomedikal Sensör Ağı: Sürekli Veri Akışı vs. Edge AI Dağıtık Mimari</p>
+
+    <div class="controls-card">
+        <div class="control-group">
+            <button id="btnToggle">Simülasyonu Başlat</button>
+            <button id="btnAnomaly" class="danger">Ağda Aritmi / Anomali Tetikle</button>
+        </div>
+        <div class="control-group" style="flex: 2;">
+            <label for="deviceSlider">Aktif IoT Cihaz Sayısı <span id="deviceCountDisplay">10 Cihaz</span></label>
+            <input type="range" id="deviceSlider" min="1" max="500" value="10">
+            <p style="font-size: 12px; color: #888; margin: 0;">Sistemdeki toplam sensör/hasta sayısını artırarak ağın nasıl tepki verdiğini gözlemleyin.</p>
+        </div>
+    </div>
+
+    <div class="simulation-container">
+        <div class="panel">
+            <h2>Geleneksel IoT (Bulut Merkezli)</h2>
+            <canvas id="canvasCloud"></canvas>
+            <div class="stats">
+                <div>
+                    <span class="label">Anlık Ağ Yükü:</span> 
+                    <div class="meter-container"><div id="cloudMeter" class="meter-fill" style="width: 0%; background: #ff9a9e;"></div></div>
+                    <span id="cloudBandwidth" class="value cloud">0.00 MB/s</span>
+                </div>
+                <div>
+                    <span class="label">Toplam Aktarılan Veri:</span> 
+                    <span id="cloudTotal" class="value cloud">0.00 MB</span>
+                </div>
+                <div style="margin-top: 15px;">
+                    <span id="cloudStatus" class="status-badge status-normal">Ağ Durumu Stabil</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="panel">
+            <h2>Akıllı IoT (Kenar Bilişim)</h2>
+            <canvas id="canvasEdge"></canvas>
+            <div class="stats">
+                <div>
+                    <span class="label">Anlık Ağ Yükü:</span> 
+                    <div class="meter-container"><div id="edgeMeter" class="meter-fill" style="width: 0%; background: #a18cd1;"></div></div>
+                    <span id="edgeBandwidth" class="value edge">0.00 MB/s</span>
+                </div>
+                <div>
+                    <span class="label">Toplam Aktarılan Veri:</span> 
+                    <span id="edgeTotal" class="value edge">0.00 MB</span>
+                </div>
+                <div style="margin-top: 15px;">
+                    <span id="edgeStatus" class="status-badge status-normal">Sadece Özet Veri Aktarılıyor</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Tanımlamalar
+        const canvasCloud = document.getElementById('canvasCloud');
+        const canvasEdge = document.getElementById('canvasEdge');
+        const ctxCloud = canvasCloud.getContext('2d');
+        const ctxEdge = canvasEdge.getContext('2d');
+        
+        // Çözünürlük ayarı
+        canvasCloud.width = canvasCloud.parentElement.clientWidth - 40;
+        canvasCloud.height = 250;
+        canvasEdge.width = canvasEdge.parentElement.clientWidth - 40;
+        canvasEdge.height = 250;
+
+        let isRunning = false;
+        let isAnomaly = false;
+        let deviceCount = 10;
+        
+        // Veri Metrikleri (Bayt cinsinden)
+        let cloudTotalBytes = 0;
+        let edgeTotalBytes = 0;
+        let cloudCurrentBps = 0;
+        let edgeCurrentBps = 0;
+        
+        // Cihaz başına ürettikleri veri (Saniyede)
+        const RAW_DATA_RATE = 250 * 1024; // Geleneksel EKG ham verisi: cihaz başı 250 KB/s
+        const EDGE_HEARTBEAT_RATE = 1 * 1024; // Kenar bilişim sistem stabil özeti: cihaz başı 1 KB/s
+        const EDGE_ALERT_RATE = 50 * 1024; // Anomali anında teşhis raporu: 50 KB/s
+
+        let packetsCloud = [];
+        let packetsEdge = [];
+        let lastTime = performance.now();
+
+        // DOM Elemanları
+        const elDeviceSlider = document.getElementById('deviceSlider');
+        const elDeviceCount = document.getElementById('deviceCountDisplay');
+        const elCloudTotal = document.getElementById('cloudTotal');
+        const elEdgeTotal = document.getElementById('edgeTotal');
+        const elCloudBandwidth = document.getElementById('cloudBandwidth');
+        const elEdgeBandwidth = document.getElementById('edgeBandwidth');
+        const elCloudMeter = document.getElementById('cloudMeter');
+        const elEdgeMeter = document.getElementById('edgeMeter');
+        const elCloudStatus = document.getElementById('cloudStatus');
+        const elEdgeStatus = document.getElementById('edgeStatus');
+
+        // Event Listeners
+        document.getElementById('btnToggle').addEventListener('click', (e) => {
+            isRunning = !isRunning;
+            e.target.innerText = isRunning ? "Simülasyonu Durdur" : "Simülasyonu Başlat";
+            lastTime = performance.now();
+            if(isRunning) requestAnimationFrame(loop);
+        });
+
+        document.getElementById('btnAnomaly').addEventListener('mousedown', () => isAnomaly = true);
+        document.getElementById('btnAnomaly').addEventListener('mouseup', () => isAnomaly = false);
+        document.getElementById('btnAnomaly').addEventListener('mouseleave', () => isAnomaly = false);
+
+        elDeviceSlider.addEventListener('input', (e) => {
+            deviceCount = parseInt(e.target.value);
+            elDeviceCount.innerText = deviceCount + " Cihaz";
+        });
+
+        // Yardımcı Fonksiyonlar
+        function formatBytes(bytes) {
+            if (bytes === 0) return '0.00 MB';
+            const k = 1024;
+            const sizes = ['B', 'KB', 'MB', 'GB', 'TB'];
+            const i = Math.floor(Math.log(bytes) / Math.log(k));
+            return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+        }
+
+        function formatSpeed(bps) {
+            return formatBytes(bps) + '/s';
+        }
+
+        function drawInfrastructure(ctx, isEdge) {
+            ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+            let w = ctx.canvas.width;
+            let h = ctx.canvas.height;
+
+            // Sensör Kümesi İkonu (Sol Taraf)
+            ctx.fillStyle = '#232332';
+            ctx.strokeStyle = '#4facfe';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.roundRect(20, h/2 - 40, 80, 80, 10);
+            ctx.fill();
+            ctx.stroke();
+            
+            ctx.fillStyle = '#fff';
+            ctx.font = 'bold 20px Arial';
+            ctx.fillText("IoT", 45, h/2 - 5);
+            ctx.font = '12px Arial';
+            ctx.fillStyle = '#a0a0b0';
+            ctx.fillText(deviceCount + " Cihaz", 35, h/2 + 15);
+
+            // Bulut Sunucu İkonu (Sağ Taraf)
+            ctx.fillStyle = '#232332';
+            ctx.strokeStyle = '#a0a0b0';
+            if(!isEdge && cloudCurrentBps > 50000000) ctx.strokeStyle = '#ff4b4b'; // Aşırı yük uyarısı
+            ctx.beginPath();
+            ctx.arc(w - 70, h/2 - 10, 30, 0, Math.PI * 2);
+            ctx.arc(w - 40, h/2 - 10, 40, 0, Math.PI * 2);
+            ctx.arc(w - 10, h/2 - 10, 30, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+            ctx.fillStyle = '#fff';
+            ctx.fillText("Veri Merkezi", w - 75, h/2 + 45);
+
+            // Edge Karar Destek Modülü (Sadece Edge panelinde)
+            if (isEdge) {
+                ctx.fillStyle = isAnomaly ? 'rgba(220, 53, 69, 0.2)' : 'rgba(40, 167, 69, 0.2)';
+                ctx.strokeStyle = isAnomaly ? '#dc3545' : '#28a745';
+                ctx.beginPath();
+                ctx.roundRect(140, h/2 - 30, 100, 60, 5);
+                ctx.fill();
+                ctx.stroke();
+                
+                ctx.fillStyle = '#fff';
+                ctx.font = 'bold 12px Arial';
+                ctx.fillText("VİZAR Edge AI", 145, h/2 - 5);
+                ctx.font = '10px Arial';
+                ctx.fillText("Yerel Karar Motoru", 145, h/2 + 10);
+            }
+        }
+
+        function updateAndDrawPackets(ctx, packets, isEdge, deltaTime) {
+            let w = ctx.canvas.width;
+            let h = ctx.canvas.height;
+            
+            for (let i = packets.length - 1; i >= 0; i--) {
+                let p = packets[i];
+                p.x += p.speed * (deltaTime / 16); // Hareketi zamana göre normalize et
+                
+                // Opaklık efekti
+                ctx.globalAlpha = p.alpha;
+                ctx.fillStyle = p.color;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.globalAlpha = 1.0;
+
+                // Paket buluta ulaştıysa diziden çıkar
+                if (p.x > w - 80) {
+                    packets.splice(i, 1);
+                }
+            }
+        }
+
+        function loop(timestamp) {
+            if (!isRunning) return;
+            
+            let deltaTime = timestamp - lastTime;
+            // Tarayıcı sekmesi arkada kalırsa delta çok büyür, sınırla
+            if (deltaTime > 100) deltaTime = 16; 
+            lastTime = timestamp;
+            
+            let deltaSeconds = deltaTime / 1000;
+
+            // 1. Veri Hızı (Bandwidth) Hesaplamaları
+            cloudCurrentBps = deviceCount * RAW_DATA_RATE;
+            
+            // Edge sisteminde cihazların %5'i (veya en az 1'i) anomali üretiyor varsayımı
+            let anomalyDevices = isAnomaly ? Math.max(1, Math.floor(deviceCount * 0.05)) : 0;
+            let normalDevices = deviceCount - anomalyDevices;
+            
+            edgeCurrentBps = (normalDevices * EDGE_HEARTBEAT_RATE) + (anomalyDevices * EDGE_ALERT_RATE);
+
+            // 2. Kümülatif Veri Toplama
+            cloudTotalBytes += cloudCurrentBps * deltaSeconds;
+            edgeTotalBytes += edgeCurrentBps * deltaSeconds;
+
+            // 3. Görsel Animasyon Üretimi (Temsili Parçacıklar)
+            // Ağ yüküne göre saniyede üretilecek görsel parçacık sayısı
+            let cloudParticleChance = Math.min(1, (deviceCount / 50)); 
+            if (Math.random() < cloudParticleChance) {
+                // Çok cihaz varsa aynı karede birden fazla parçacık üret
+                let pCount = Math.ceil(deviceCount / 50);
+                for(let i=0; i<pCount; i++) {
+                    packetsCloud.push({ 
+                        x: 100, y: (canvasCloud.height/2 - 20) + Math.random()*40, 
+                        speed: 3 + Math.random()*2, size: 2 + Math.random()*2, 
+                        color: '#ff9a9e', alpha: 0.5 + Math.random()*0.5 
+                    });
+                }
+            }
+
+            if (isAnomaly) {
+                if (Math.random() < 0.3) {
+                    packetsEdge.push({ 
+                        x: 240, y: canvasEdge.height/2, 
+                        speed: 6, size: 4, 
+                        color: '#ff4b4b', alpha: 1.0 
+                    });
+                }
+            } else {
+                if (Math.random() < 0.05) { // Sadece çok nadir "Sistem O.K." sinyali
+                    packetsEdge.push({ 
+                        x: 240, y: canvasEdge.height/2, 
+                        speed: 2, size: 2, 
+                        color: '#28a745', alpha: 0.7 
+                    });
+                }
+            }
+
+            // 4. Çizimleri Güncelle
+            drawInfrastructure(ctxCloud, false);
+            updateAndDrawPackets(ctxCloud, packetsCloud, false, deltaTime);
+
+            drawInfrastructure(ctxEdge, true);
+            updateAndDrawPackets(ctxEdge, packetsEdge, true, deltaTime);
+
+            // 5. DOM Arayüz Güncellemeleri
+            elCloudTotal.innerText = formatBytes(cloudTotalBytes);
+            elEdgeTotal.innerText = formatBytes(edgeTotalBytes);
+            
+            elCloudBandwidth.innerText = formatSpeed(cloudCurrentBps);
+            elEdgeBandwidth.innerText = formatSpeed(edgeCurrentBps);
+
+            // Bar grafikleri (Maksimum 100 MB/s baz alınarak doldurulur - ~400 cihaz)
+            let maxBpsReference = 100 * 1024 * 1024; 
+            elCloudMeter.style.width = Math.min(100, (cloudCurrentBps / maxBpsReference) * 100) + '%';
+            elEdgeMeter.style.width = Math.min(100, (edgeCurrentBps / maxBpsReference) * 100) + '%';
+
+            // Renk ve Durum Uyarıları
+            if (cloudCurrentBps > 50 * 1024 * 1024) { // 50 MB/s üstü darboğaz uyarısı
+                elCloudMeter.style.background = '#ff4b4b';
+                elCloudStatus.innerText = "UYARI: Veri Merkezi Darboğazı / Gecikme";
+                elCloudStatus.className = "status-badge status-alert";
+            } else {
+                elCloudMeter.style.background = '#ff9a9e';
+                elCloudStatus.innerText = "Ağ Durumu Stabil";
+                elCloudStatus.className = "status-badge status-normal";
+            }
+
+            if (isAnomaly) {
+                elEdgeStatus.innerText = "ANOMALİ TESPİTİ: Sadece İlgili Teşhis İletiliyor";
+                elEdgeStatus.className = "status-badge status-alert";
+                elEdgeMeter.style.background = '#ff4b4b';
+            } else {
+                elEdgeStatus.innerText = "Sistem Stabil: Cihaz İçi Karar İşleniyor";
+                elEdgeStatus.className = "status-badge status-normal";
+                elEdgeMeter.style.background = '#a18cd1';
+            }
+
+            requestAnimationFrame(loop);
+        }
+
+        // Başlangıç çizimi
+        drawInfrastructure(ctxCloud, false);
+        drawInfrastructure(ctxEdge, true);
+    </script>
+</body>
+</html>

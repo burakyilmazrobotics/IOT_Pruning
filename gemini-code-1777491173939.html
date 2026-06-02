@@ -1,0 +1,785 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Neural Network Pruning Eğitimi</title>
+<style>
+    :root {
+        --color-background-primary: #1b1a18;
+        --color-background-secondary: #2c2c2a;
+        --color-text-primary: #d2d0c8;
+        --color-text-secondary: #888780;
+        --color-border-primary: #3b8bd4;
+        --color-border-secondary: #EF9F27;
+        --color-border-tertiary: #444340;
+        --border-radius-md: 6px;
+        --border-radius-lg: 12px;
+        --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        --font-mono: SFMono-Regular, Consolas, "Liberation Mono", Menlo, Courier, monospace;
+    }
+
+    body {
+        margin: 0;
+        padding: 0;
+        font-family: var(--font-sans);
+        background: #12110f;
+        color: var(--color-text-primary);
+        display: flex;
+        align-items: center; /* Dikeyde tam ortaya hizalar */
+        justify-content: center; /* Yatayda tam ortaya hizalar */
+        height: 100vh;
+        overflow: hidden; /* Sayfanın kendisinde kaydırmayı kapatır */
+    }
+
+    /* Kare formundaki ana çerçeve */
+    #app-wrapper {
+        width: 750px;
+        height: 750px;
+        max-width: 95vw; /* Mobil gibi dar ekranlarda taşmayı önler */
+        max-height: 95vh;
+        padding: 2rem;
+        box-sizing: border-box;
+        border-radius: var(--border-radius-lg);
+        background: var(--color-background-primary);
+        box-shadow: 0 10px 40px rgba(0,0,0,0.3);
+        overflow-y: auto; /* İçerik uzarsa sadece bu karenin içinde kayar */
+        overflow-x: hidden;
+    }
+
+    /* Webkit tarayıcılar (Chrome, Safari, Edge) için ince, şık bir kaydırma çubuğu */
+    #app-wrapper::-webkit-scrollbar { width: 8px; }
+    #app-wrapper::-webkit-scrollbar-track { background: transparent; }
+    #app-wrapper::-webkit-scrollbar-thumb { background: var(--color-border-tertiary); border-radius: 4px; }
+    #app-wrapper::-webkit-scrollbar-thumb:hover { background: var(--color-text-secondary); }
+
+    .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); border: 0; }
+
+    .nt { padding: 6px 13px; font-size: 12px; border: none; background: none; cursor: pointer; color: var(--color-text-secondary); border-bottom: 2px solid transparent; transition: .15s; font-family: var(--font-sans); white-space: nowrap; flex-shrink: 0; }
+    .nt.on { color: var(--color-text-primary); border-bottom-color: currentColor; font-weight: 500; }
+    .ns { display: none; }
+    .ns.on { display: block; }
+    .mc { display: grid; grid-template-columns: repeat(auto-fit, minmax(90px, 1fr)); gap: 6px; margin: 7px 0; }
+    .mc-i { background: var(--color-background-secondary); border-radius: var(--border-radius-md); padding: 8px 10px; }
+    .ml { font-size: 11px; color: var(--color-text-secondary); margin-bottom: 2px; }
+    .mv { font-size: 15px; font-weight: 500; font-family: var(--font-mono); }
+    .eq { font-family: var(--font-mono); font-size: 11px; background: var(--color-background-secondary); border: .5px solid var(--color-border-tertiary); border-radius: var(--border-radius-md); padding: 7px 11px; margin: 7px 0; line-height: 2; word-break: break-all; }
+    .wp { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 7px 0; }
+    .wi { background: var(--color-background-secondary); border-radius: var(--border-radius-md); padding: 7px 9px; }
+    .wn { font-size: 10px; color: var(--color-text-secondary); margin-bottom: 1px; }
+    .wv { font-family: var(--font-mono); font-size: 13px; font-weight: 500; }
+    .pb { height: 3px; background: var(--color-border-tertiary); border-radius: 2px; margin-top: 4px; overflow: hidden; }
+    .pf { height: 100%; border-radius: 2px; transition: width .3s; }
+    .cr { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 7px 0; }
+    .cl { font-size: 11px; color: var(--color-text-secondary); }
+    canvas { border-radius: var(--border-radius-md); display: block; width: 100%; }
+    .cp { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 7px 0; }
+    .dg { display: grid; grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); gap: 6px; margin: 7px 0; }
+    .dc { background: var(--color-background-secondary); border: .5px solid var(--color-border-tertiary); border-radius: var(--border-radius-md); padding: 7px 9px; cursor: pointer; transition: .15s; }
+    .dc:hover { border-color: var(--color-border-secondary); }
+    .dc.sel { border: .5px solid var(--color-border-primary); background: var(--color-background-primary); }
+    .pp { background: var(--color-background-secondary); border: .5px solid var(--color-border-tertiary); border-radius: var(--border-radius-md); padding: 9px 12px; margin: 7px 0; }
+    .stit { font-size: 14px; font-weight: 500; margin: 0 0 2px; }
+    .sdesc { font-size: 11.5px; color: var(--color-text-secondary); margin: 0 0 8px; line-height: 1.55; }
+    
+    button { background: var(--color-background-secondary); color: var(--color-text-primary); border: .5px solid var(--color-border-tertiary); border-radius: var(--border-radius-md); padding: 4px 10px; cursor: pointer; font-family: var(--font-sans); font-size: 11px; transition: 0.1s; }
+    button:hover { border-color: var(--color-border-secondary); }
+    button:active { background: var(--color-border-tertiary); }
+    input[type="range"] { cursor: pointer; }
+    
+    #ard-code { width: 100%; height: 200px; font-family: var(--font-mono); font-size: 10px; padding: 8px 10px; background: var(--color-background-secondary); border: .5px solid var(--color-border-tertiary); border-radius: var(--border-radius-md); resize: vertical; color: var(--color-text-primary); box-sizing: border-box; line-height: 1.55; }
+</style>
+</head>
+<body>
+
+<div id="app-wrapper">
+
+    <h2 class="sr-only">Neural Network Pruning Eğitimi</h2>
+
+    <div style="display:flex;border-bottom:.5px solid var(--color-border-tertiary);margin-bottom:.65rem;overflow-x:auto">
+        <button class="nt on" onclick="st(0)">① Perceptron</button>
+        <button class="nt" onclick="st(1)">② Sinir Ağı</button>
+        <button class="nt" onclick="st(2)">③ Budama</button>
+        <button class="nt" onclick="st(3)">④ IoT Deploy</button>
+    </div>
+
+    <div id="s0" class="ns on">
+        <p class="stit">Perceptron: Doğrusal Karar Sınırı</p>
+        <p class="sdesc">Tek nöron · w₁, w₂, bias eğitim sırasında gerçek zamanlı güncellenir · karar sınırı anlık yeniden çizilir</p>
+        <div class="cr">
+            <button onclick="setM('cls')" id="bm-cls" style="font-size:11px;padding:3px 9px;font-weight:500">Sınıflandırma</button>
+            <button onclick="setM('reg')" id="bm-reg" style="font-size:11px;padding:3px 9px">Regresyon</button>
+            <span style="color:var(--color-border-secondary)">|</span>
+            <button onclick="pReset()" style="font-size:11px;padding:3px 9px">↺ Sıfırla</button>
+            <button onclick="pToggle()" id="btn-pt" style="font-size:11px;padding:3px 9px">▶ Eğit</button>
+            <span class="cl" id="p-ep">Epoch: 0</span><span class="cl">· lr=0.05</span>
+        </div>
+        <div class="eq">
+            ŷ = σ(<span id="eq-w1" style="color:#3B8BD4">w₁=+0.000</span>·x₁ + <span id="eq-w2" style="color:#14B8A6">w₂=+0.000</span>·x₂ + <span id="eq-b" style="color:#EF9F27">b=+0.000</span>) → z=<span id="eq-z">0.000</span> → ŷ=<span id="eq-y">0.500</span>
+        </div>
+        <div class="cp">
+            <div>
+                <div class="ml" style="margin-bottom:3px">Veri Uzayı & Karar Sınırı</div>
+                <canvas id="cs" height="210"></canvas>
+            </div>
+            <div>
+                <div class="ml" style="margin-bottom:3px">Perceptron Diyagramı</div>
+                <canvas id="cpd" height="210"></canvas>
+            </div>
+        </div>
+        <div class="wp">
+            <div class="wi">
+                <div class="wn">w₁</div>
+                <div class="wv" id="dw1">+0.000</div>
+                <div class="pb"><div class="pf" id="bw1" style="width:50%;background:#3B8BD4"></div></div>
+            </div>
+            <div class="wi">
+                <div class="wn">w₂</div>
+                <div class="wv" id="dw2">+0.000</div>
+                <div class="pb"><div class="pf" id="bw2" style="width:50%;background:#14B8A6"></div></div>
+            </div>
+            <div class="wi">
+                <div class="wn">bias b</div>
+                <div class="wv" id="db">+0.000</div>
+                <div class="pb"><div class="pf" id="bb" style="width:50%;background:#EF9F27"></div></div>
+            </div>
+        </div>
+        <div class="mc">
+            <div class="mc-i">
+                <div class="ml">Kayıp</div>
+                <div class="mv" id="p-loss">—</div>
+            </div>
+            <div class="mc-i">
+                <div class="ml">Doğruluk</div>
+                <div class="mv" id="p-acc">—</div>
+            </div>
+            <div class="mc-i">
+                <div class="ml">İterasyon</div>
+                <div class="mv" id="p-iter">0</div>
+            </div>
+            <div class="mc-i">
+                <div class="ml">Aktivasyon</div>
+                <div class="mv">sigmoid</div>
+            </div>
+        </div>
+        <div class="ml" style="margin-top:5px;margin-bottom:2px">Kayıp Eğrisi</div>
+        <canvas id="plc" height="65"></canvas>
+    </div>
+
+    <div id="s1" class="ns">
+        <p class="stit">Çok Katmanlı Sinir Ağı (MLP 2→6→4→1)</p>
+        <p class="sdesc">Eğitim sırasında veri uzayındaki karar sınırı anlık yeniden çizilir · sarı ◆ tahmin noktanız · Forward Pass bağlantı aktivasyonunu animasyonla gösterir</p>
+        <div class="cr">
+            <button onclick="nReset()" style="font-size:11px;padding:3px 9px">↺ Sıfırla</button>
+            <button onclick="nToggle()" id="btn-nt" style="font-size:11px;padding:3px 9px">▶ Eğit</button>
+            <button onclick="nForward()" style="font-size:11px;padding:3px 9px">⚡ Forward Pass</button>
+            <span class="cl" id="n-ep">Epoch: 0</span>
+        </div>
+        <div class="cp">
+            <div>
+                <div class="ml" style="margin-bottom:3px">Veri Uzayı & NN Karar Sınırı</div>
+                <canvas id="cns" height="210"></canvas>
+            </div>
+            <div>
+                <div class="ml" style="margin-bottom:3px">Ağ Diyagramı & Aktivasyonlar</div>
+                <canvas id="cn" height="210"></canvas>
+            </div>
+        </div>
+        <div class="pp">
+            <div style="font-size:12px;font-weight:500;margin-bottom:7px">Tahmin Paneli — girdi değerlerini ayarlayın</div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:8px">
+                <div>
+                    <div class="cl" style="margin-bottom:3px">x₁ = <span id="px1-lbl" style="color:var(--color-text-primary);font-weight:500;font-family:var(--font-mono)">0.50</span></div>
+                    <input type="range" id="px1-sl" min="0" max="100" value="50" oninput="updatePred()" style="width:100%">
+                </div>
+                <div>
+                    <div class="cl" style="margin-bottom:3px">x₂ = <span id="px2-lbl" style="color:var(--color-text-primary);font-weight:500;font-family:var(--font-mono)">0.50</span></div>
+                    <input type="range" id="px2-sl" min="0" max="100" value="50" oninput="updatePred()" style="width:100%">
+                </div>
+            </div>
+            <div class="mc" style="margin:0">
+                <div class="mc-i">
+                    <div class="ml">Olasılık (ŷ)</div>
+                    <div class="mv" id="pred-out" style="font-size:18px">—</div>
+                </div>
+                <div class="mc-i">
+                    <div class="ml">Tahmin Sınıf</div>
+                    <div class="mv" id="pred-cls" style="font-size:18px">—</div>
+                </div>
+                <div class="mc-i">
+                    <div class="ml">Güven</div>
+                    <div class="mv" id="pred-conf" style="font-size:18px">—</div>
+                </div>
+            </div>
+        </div>
+        <div class="mc">
+            <div class="mc-i">
+                <div class="ml">Train Loss</div>
+                <div class="mv" id="n-loss">—</div>
+            </div>
+            <div class="mc-i">
+                <div class="ml">Doğruluk</div>
+                <div class="mv" id="n-acc">—</div>
+            </div>
+            <div class="mc-i">
+                <div class="ml">Parametre</div>
+                <div class="mv" id="n-params">51</div>
+            </div>
+            <div class="mc-i">
+                <div class="ml">Boyut (FP32)</div>
+                <div class="mv" id="n-size">0.20KB</div>
+            </div>
+        </div>
+        <div class="ml" style="margin-top:5px;margin-bottom:2px">Eğitim Kaybı</div>
+        <canvas id="nlc" height="65"></canvas>
+    </div>
+
+    <div id="s2" class="ns">
+        <p class="stit">Magnitude Pruning — Ağırlık Budama</p>
+        <p class="sdesc">|w| &lt; τ olan bağlantılar sıfırlanır · sağ grafik doğruluk ve model boyutunun budama eşiğiyle değişimini gösterir</p>
+        <div class="cr">
+            <span class="cl">Budama %:</span>
+            <input type="range" id="pr-sl" min="0" max="90" value="0" oninput="setPrune(+this.value)" style="flex:1;min-width:80px">
+            <span class="cl" id="pr-pct" style="min-width:28px;font-family:var(--font-mono);font-weight:500">%0</span>
+            <button onclick="pruneFine(5)" style="font-size:11px;padding:3px 8px">+5%</button>
+            <button onclick="pruneFine(-5)" style="font-size:11px;padding:3px 8px">-5%</button>
+        </div>
+        <div class="cp">
+            <div>
+                <div class="ml" style="margin-bottom:3px">Budanmış Ağ Bağlantıları</div>
+                <canvas id="cpr" height="210"></canvas>
+            </div>
+            <div>
+                <div class="ml" style="margin-bottom:3px">Doğruluk & Boyut — Budama Etkisi</div>
+                <canvas id="cpe" height="210"></canvas>
+            </div>
+        </div>
+        <div class="eq">
+            τ = <span id="pr-tau" style="color:#3B8BD4;font-weight:500">0.0000</span> &nbsp;|&nbsp; <span id="pr-rmvd" style="color:#D85A30;font-weight:500">0</span> bağlantı kaldırıldı &nbsp;|&nbsp; <span id="pr-rem2" style="color:#14B8A6;font-weight:500">51</span> aktif kaldı
+        </div>
+        <div class="mc">
+            <div class="mc-i">
+                <div class="ml">Kalan / Toplam</div>
+                <div class="mv" id="pr-rem">51/51</div>
+            </div>
+            <div class="mc-i">
+                <div class="ml">Sıkıştırma Oranı</div>
+                <div class="mv" id="pr-comp">1.0×</div>
+            </div>
+            <div class="mc-i">
+                <div class="ml">Gerçek Doğruluk</div>
+                <div class="mv" id="pr-acc">—</div>
+            </div>
+            <div class="mc-i">
+                <div class="ml">Model Boyutu</div>
+                <div class="mv" id="pr-size">0.20KB</div>
+            </div>
+        </div>
+    </div>
+
+    <div id="s3" class="ns">
+        <p class="stit">IoT Optimizasyonu — Niceleme & Cihaz Uyumu</p>
+        <p class="sdesc">Budanmış model + bit genişliği azaltma = Flash ve RAM tasarrufu · grafik 4 bit derinliğini karşılaştırır · cihaz seçin, uyumluluk otomatik hesaplanır</p>
+        <div class="cr">
+            <span class="cl">Niceleme:</span>
+            <button onclick="setQ(32)" id="q32" style="font-size:11px;padding:3px 9px;font-weight:500">FP32</button>
+            <button onclick="setQ(16)" id="q16" style="font-size:11px;padding:3px 9px">FP16</button>
+            <button onclick="setQ(8)" id="q8" style="font-size:11px;padding:3px 9px">INT8</button>
+            <button onclick="setQ(4)" id="q4" style="font-size:11px;padding:3px 9px">INT4</button>
+        </div>
+        <div class="ml" style="margin-bottom:3px">Bit Derinliği Karşılaştırması — Model Boyutu & Tahmini Doğruluk Etkisi</div>
+        <canvas id="cq" height="140"></canvas>
+        <div class="ml" style="margin:8px 0 4px">Hedef Cihaz:</div>
+        <div class="dg">
+            <div class="dc sel" onclick="selDev(this)" data-name="Arduino Nano" data-ram="2" data-flash="32">
+                <div style="font-size:11.5px;font-weight:500">Arduino Nano</div>
+                <div style="font-size:10px;color:var(--color-text-secondary);margin-top:1px">2KB RAM · 32KB Flash</div>
+            </div>
+            <div class="dc" onclick="selDev(this)" data-name="ESP32" data-ram="520" data-flash="4096">
+                <div style="font-size:11.5px;font-weight:500">ESP32</div>
+                <div style="font-size:10px;color:var(--color-text-secondary);margin-top:1px">520KB RAM · 4MB</div>
+            </div>
+            <div class="dc" onclick="selDev(this)" data-name="STM32F4" data-ram="192" data-flash="1024">
+                <div style="font-size:11.5px;font-weight:500">STM32F4</div>
+                <div style="font-size:10px;color:var(--color-text-secondary);margin-top:1px">192KB RAM · 1MB</div>
+            </div>
+            <div class="dc" onclick="selDev(this)" data-name="RP2040" data-ram="264" data-flash="2048">
+                <div style="font-size:11.5px;font-weight:500">RP2040 Pico</div>
+                <div style="font-size:10px;color:var(--color-text-secondary);margin-top:1px">264KB RAM · 2MB</div>
+            </div>
+            <div class="dc" onclick="selDev(this)" data-name="Jetson Nano" data-ram="4194304" data-flash="16000000">
+                <div style="font-size:11.5px;font-weight:500">Jetson Nano</div>
+                <div style="font-size:10px;color:var(--color-text-secondary);margin-top:1px">4GB RAM · 16GB</div>
+            </div>
+        </div>
+        <div class="mc">
+            <div class="mc-i">
+                <div class="ml">Model Boyutu</div>
+                <div class="mv" id="iot-ms">—</div>
+            </div>
+            <div class="mc-i">
+                <div class="ml">Aktif RAM</div>
+                <div class="mv" id="iot-ram">—</div>
+            </div>
+            <div class="mc-i">
+                <div class="ml">Çıkarım Süresi</div>
+                <div class="mv" id="iot-inf">—</div>
+            </div>
+            <div class="mc-i">
+                <div class="ml">Cihaz Uyumu</div>
+                <div class="mv" id="iot-compat">—</div>
+            </div>
+        </div>
+        <div style="display:flex;gap:6px;align-items:center;margin:8px 0 5px">
+            <span class="ml" style="margin:0;flex:1">Arduino (.ino) — Budanmış & Niceleme Uygulanmış Kod</span>
+            <button onclick="genCode()" style="font-size:11px;padding:3px 9px">⚙ Oluştur</button>
+            <button onclick="cpCode()" style="font-size:11px;padding:3px 9px">⎘ Kopyala</button>
+            <button onclick="dlCode()" style="font-size:11px;padding:3px 9px">↓ .ino İndir</button>
+        </div>
+        <textarea id="ard-code" readonly spellcheck="false">// Önce sinir ağını eğitin (Tab 2), budama ayarını yapın (Tab 3), ardından ⚙ Oluştur'a tıklayın.</textarea>
+    </div>
+
+</div> <script>
+    if (!CanvasRenderingContext2D.prototype.roundRect) {
+        CanvasRenderingContext2D.prototype.roundRect = function(x, y, w, h, r) {
+            this.beginPath(); this.moveTo(x + r, y); this.lineTo(x + w - r, y); this.quadraticCurveTo(x + w, y, x + w, y + r); this.lineTo(x + w, y + h - r); this.quadraticCurveTo(x + w, y + h, x + w - r, y + h); this.lineTo(x + r, y + h); this.quadraticCurveTo(x, y + h, x, y + h - r); this.lineTo(x, y + r); this.quadraticCurveTo(x, y, x + r, y); this.closePath();
+        };
+    }
+
+    const ARCH = [2, 6, 4, 1];
+    const C = { pos: '#3B8BD4', neg: '#D85A30', w2: '#14B8A6', bias: '#EF9F27' };
+    let pMode = 'cls', pTrain = false, pIv = null, pEp = 0, pLoss = [];
+    let P = { w1: .2, w2: -.15, b: 0 };
+    let mlp = null, nTrain = false, nIv = null, nEp = 0, nLoss = [], mlpA = null;
+    let fwdId = null, fwdFrm = 0;
+    let pruneT = 0, pruneP = 0, qBits = 32;
+    let selDevice = { name: 'Arduino Nano', ram: 2, flash: 32 };
+    let predX = [.5, .5];
+    let CLS, REG;
+
+    const sig = x => 1 / (1 + Math.exp(-Math.max(-20, Math.min(20, x))));
+    const relu = x => Math.max(0, x);
+    const relud = a => a > 0 ? 1 : 0;
+    const dark = () => matchMedia('(prefers-color-scheme:dark)').matches;
+    const bg = () => dark() ? '#1b1a18' : '#f5f4f0';
+    const fg = (a = 1) => dark() ? `rgba(210,208,200,${a})` : `rgba(44,44,42,${a})`;
+    const gr = () => dark() ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.055)';
+    const gc = id => document.getElementById(id);
+
+    function genCls(n = 80) {
+        const X = [], y = [];
+        for (let i = 0; i < n; i++) {
+            const c = i < n / 2 ? 0 : 1;
+            X.push([c === 0 ? .22 + Math.random() * .26 : .52 + Math.random() * .26, .1 + Math.random() * .8]);
+            y.push(c);
+        }
+        return { X, y };
+    }
+
+    function genReg(n = 60) {
+        const X = [], y = [];
+        for (let i = 0; i < n; i++) {
+            const x = i / n;
+            X.push([x, Math.random()]);
+            y.push(Math.sin(x * Math.PI * 2) * .35 + .5 + (Math.random() - .5) * .08);
+        }
+        return { X, y };
+    }
+
+    function xavW(ni, no) {
+        const s = Math.sqrt(2 / (ni + no));
+        return Array.from({ length: no }, () => Array.from({ length: ni }, () => (Math.random() - .5) * 2 * s));
+    }
+
+    function initMLP() {
+        const W = [], b = [], vW = [], vb = [];
+        for (let i = 0; i < ARCH.length - 1; i++) {
+            W.push(xavW(ARCH[i], ARCH[i + 1])); b.push(Array(ARCH[i + 1]).fill(0)); vW.push(W[i].map(r => r.map(() => 0))); vb.push(Array(ARCH[i + 1]).fill(0));
+        }
+        mlp = { W, b, vW, vb }; mlpA = null; nEp = 0; nLoss = [];
+    }
+
+    function fwd(x) {
+        let a = x; const acts = [a];
+        for (let l = 0; l < mlp.W.length; l++) {
+            const z = mlp.W[l].map((row, j) => row.reduce((s, w, k) => s + w * a[k], 0) + mlp.b[l][j]);
+            a = l < mlp.W.length - 1 ? z.map(relu) : z.map(sig); acts.push(a);
+        }
+        return acts;
+    }
+
+    function fwdPruned(x, tau) {
+        let a = x;
+        for (let l = 0; l < mlp.W.length; l++) {
+            const z = mlp.W[l].map((row, j) => row.reduce((s, w, k) => s + (Math.abs(w) >= tau ? w : 0) * a[k], 0) + mlp.b[l][j]);
+            a = l < mlp.W.length - 1 ? z.map(relu) : z.map(sig);
+        }
+        return a[0];
+    }
+
+    function mlpStep() {
+        const d = CLS, lr = 0.012, mom = 0.9; let loss = 0, cor = 0;
+        const idx = d.X.map((_, i) => i);
+        for (let i = idx.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [idx[i], idx[j]] = [idx[j], idx[i]]; }
+        for (const i of idx) {
+            const x = d.X[i], t = d.y[i], acts = fwd(x), pred = acts[acts.length - 1][0];
+            loss += (-t * Math.log(pred + 1e-7) - (1 - t) * Math.log(1 - pred + 1e-7));
+            if ((pred > .5) === (t === 1)) cor++;
+            let delta = [pred - t];
+            for (let l = mlp.W.length - 1; l >= 0; l--) {
+                const nIn = ARCH[l], nOut = ARCH[l + 1], pA = acts[l], cA = acts[l + 1], nD = Array(nIn).fill(0);
+                for (let j = 0; j < nOut; j++) {
+                    const dz = delta[j] * (l < mlp.W.length - 1 ? relud(cA[j]) : 1);
+                    for (let k = 0; k < nIn; k++) {
+                        nD[k] += dz * mlp.W[l][j][k]; const dw = dz * pA[k];
+                        mlp.vW[l][j][k] = mom * mlp.vW[l][j][k] + lr * dw; mlp.W[l][j][k] -= mlp.vW[l][j][k];
+                    }
+                    mlp.vb[l][j] = mom * mlp.vb[l][j] + lr * dz; mlp.b[l][j] -= mlp.vb[l][j];
+                }
+                delta = nD;
+            }
+        }
+        loss /= d.X.length; nEp++; nLoss.push(loss); if (nLoss.length > 120) nLoss.shift();
+        gc('n-ep').textContent = 'Epoch: ' + nEp; gc('n-loss').textContent = loss.toFixed(4); gc('n-acc').textContent = (cor / d.X.length * 100).toFixed(1) + '%';
+        mlpA = fwd(CLS.X[0]); drawNNScatter(); drawNet('cn'); drawLossC('nlc', nLoss); updatePred();
+    }
+
+    function pStep() {
+        const d = pMode === 'cls' ? CLS : REG, lr = 0.05; let loss = 0, cor = 0;
+        for (let i = 0; i < d.X.length; i++) {
+            const [x1, x2] = d.X[i], t = d.y[i], z = P.w1 * x1 + P.w2 * x2 + P.b, pred = pMode === 'cls' ? sig(z) : z, e = pred - t;
+            P.w1 -= lr * e * x1; P.w2 -= lr * e * x2; P.b -= lr * e;
+            loss += pMode === 'cls' ? (-t * Math.log(pred + 1e-7) - (1 - t) * Math.log(1 - pred + 1e-7)) : .5 * e * e;
+            if (pMode === 'cls' && ((pred > .5) === (t === 1))) cor++;
+        }
+        loss /= d.X.length; pEp++; pLoss.push(loss); if (pLoss.length > 120) pLoss.shift();
+        const acc = pMode === 'cls' ? (cor / d.X.length * 100).toFixed(1) + '%' : 'N/A';
+        gc('p-ep').textContent = 'Epoch: ' + pEp; gc('p-loss').textContent = loss.toFixed(4); gc('p-acc').textContent = acc; gc('p-iter').textContent = pEp * d.X.length;
+        const fmt = v => (v >= 0 ? '+' : '') + v.toFixed(3);
+        gc('dw1').textContent = fmt(P.w1); gc('dw2').textContent = fmt(P.w2); gc('db').textContent = fmt(P.b);
+        gc('eq-w1').textContent = 'w₁=' + fmt(P.w1); gc('eq-w2').textContent = 'w₂=' + fmt(P.w2); gc('eq-b').textContent = 'b=' + fmt(P.b);
+        const sx = d.X[0], sz = P.w1 * sx[0] + P.w2 * sx[1] + P.b;
+        gc('eq-z').textContent = sz.toFixed(3); gc('eq-y').textContent = (pMode === 'cls' ? sig(sz) : sz).toFixed(3);
+        const wm = Math.max(Math.abs(P.w1), Math.abs(P.w2), Math.abs(P.b), 1); const toP = v => Math.max(3, Math.min(97, (v / wm + 1) * 50));
+        gc('bw1').style.width = toP(P.w1) + '%'; gc('bw2').style.width = toP(P.w2) + '%'; gc('bb').style.width = toP(P.b) + '%';
+        drawScatter(); drawPDiag(); drawLossC('plc', pLoss);
+    }
+
+    function updatePred() {
+        const x1 = +gc('px1-sl').value / 100, x2 = +gc('px2-sl').value / 100;
+        gc('px1-lbl').textContent = x1.toFixed(2); gc('px2-lbl').textContent = x2.toFixed(2); predX = [x1, x2];
+        if (!mlp) { gc('pred-out').textContent = '—'; gc('pred-cls').textContent = '—'; gc('pred-conf').textContent = '—'; drawNNScatter(); return; }
+        const acts = fwd([x1, x2]), pred = acts[acts.length - 1][0];
+        gc('pred-out').textContent = pred.toFixed(3);
+        gc('pred-cls').textContent = pred > .5 ? 'Sınıf 1' : 'Sınıf 0'; gc('pred-cls').style.color = pred > .5 ? C.pos : C.neg;
+        gc('pred-conf').textContent = (Math.abs(pred - .5) * 200).toFixed(1) + '%';
+        drawNNScatter();
+    }
+
+    function drawGrid(ctx, W, H) {
+        ctx.strokeStyle = gr(); ctx.lineWidth = .5;
+        for (let i = 0; i <= 5; i++) {
+            ctx.beginPath(); ctx.moveTo(i * W / 5, 0); ctx.lineTo(i * W / 5, H); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(0, i * H / 5); ctx.lineTo(W, i * H / 5); ctx.stroke();
+        }
+    }
+
+    function drawLossC(id, losses) {
+        const c = gc(id); if (!c) return; const ctx = c.getContext('2d'), W = c.width, H = c.height;
+        ctx.fillStyle = bg(); ctx.fillRect(0, 0, W, H); if (losses.length < 2) return;
+        const mn = Math.min(...losses) * .95, mx = Math.max(...losses) * 1.05, rng = mx - mn || .001;
+        ctx.strokeStyle = gr(); ctx.lineWidth = .5;
+        [.25, .5, .75].forEach(f => {
+            const y = H * (1 - f); ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+            ctx.fillStyle = fg(.35); ctx.font = '9px monospace'; ctx.textAlign = 'left'; ctx.fillText((mn + f * rng).toFixed(3), 3, y - 2);
+        });
+        ctx.strokeStyle = C.pos; ctx.lineWidth = 1.5; ctx.beginPath();
+        losses.forEach((l, i) => { const x = i / (losses.length - 1) * W, y = H - (l - mn) / rng * H * .88 - H * .06; i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y); });
+        ctx.stroke();
+    }
+
+    function drawScatter() {
+        const c = gc('cs'); if (!c) return; const ctx = c.getContext('2d'), W = c.width, H = c.height, dk = dark();
+        ctx.fillStyle = bg(); ctx.fillRect(0, 0, W, H); drawGrid(ctx, W, H); const data = pMode === 'cls' ? CLS : REG;
+        if (pMode === 'cls') {
+            const s = 8;
+            for (let py = 0; py < H; py += s) {
+                for (let px = 0; px < W; px += s) {
+                    const pred = sig(P.w1 * (px / W) + P.w2 * (1 - py / H) + P.b);
+                    ctx.fillStyle = pred > .5 ? 'rgba(59,139,212,0.13)' : 'rgba(216,90,48,0.13)'; ctx.fillRect(px, py, s, s);
+                }
+            }
+            if (Math.abs(P.w2) > .01) {
+                ctx.strokeStyle = dk ? 'rgba(239,159,39,.85)' : 'rgba(160,100,0,.9)'; ctx.lineWidth = 2; ctx.setLineDash([6, 4]); ctx.beginPath();
+                let go = false;
+                for (let px = 0; px <= W; px += 2) {
+                    const x1 = px / W, x2 = -(P.w1 * x1 + P.b) / P.w2, py = H - x2 * H;
+                    if (py > -20 && py <= H + 20) { go ? ctx.lineTo(px, py) : ctx.moveTo(px, py); go = true; }
+                }
+                ctx.stroke(); ctx.setLineDash([]);
+            }
+            data.X.forEach((x, i) => {
+                const px = x[0] * W, py = H - x[1] * H; ctx.fillStyle = data.y[i] === 1 ? C.pos : C.neg;
+                ctx.strokeStyle = dk ? 'rgba(255,255,255,.4)' : 'rgba(255,255,255,.85)'; ctx.lineWidth = 1.5;
+                ctx.beginPath(); ctx.arc(px, py, 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            });
+        } else {
+            data.X.forEach((x, i) => { const px = x[0] * W, py = H - data.y[i] * H; ctx.fillStyle = fg(.5); ctx.beginPath(); ctx.arc(px, py, 3.5, 0, Math.PI * 2); ctx.fill(); });
+            ctx.strokeStyle = C.pos; ctx.lineWidth = 2; ctx.beginPath();
+            for (let px = 0; px <= W; px += 2) { const pred = P.w1 * (px / W) + P.w2 * .5 + P.b; px === 0 ? ctx.moveTo(px, H - pred * H) : ctx.lineTo(px, H - pred * H); }
+            ctx.stroke();
+        }
+        ctx.fillStyle = fg(.4); ctx.font = '10px monospace'; ctx.textAlign = 'right'; ctx.fillText('→x₁', W - 2, H - 4); ctx.textAlign = 'left'; ctx.fillText('↑x₂', 3, 12);
+    }
+
+    function drawNNScatter() {
+        const c = gc('cns'); if (!c) return; const ctx = c.getContext('2d'), W = c.width, H = c.height, dk = dark();
+        ctx.fillStyle = bg(); ctx.fillRect(0, 0, W, H); drawGrid(ctx, W, H);
+        if (mlp) {
+            const s = 10;
+            for (let py = 0; py < H; py += s) {
+                for (let px = 0; px < W; px += s) {
+                    const acts = fwd([px / W, 1 - py / H]), pred = acts[acts.length - 1][0];
+                    ctx.fillStyle = pred > .5 ? 'rgba(59,139,212,0.14)' : 'rgba(216,90,48,0.14)'; ctx.fillRect(px, py, s, s);
+                }
+            }
+        }
+        CLS.X.forEach((x, i) => {
+            const px = x[0] * W, py = H - x[1] * H; ctx.fillStyle = CLS.y[i] === 1 ? C.pos : C.neg;
+            ctx.strokeStyle = dk ? 'rgba(255,255,255,.4)' : 'rgba(255,255,255,.85)'; ctx.lineWidth = 1.5;
+            ctx.beginPath(); ctx.arc(px, py, 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        });
+        const [dx, dy] = [predX[0] * W, H - predX[1] * H];
+        ctx.fillStyle = '#EF9F27'; ctx.strokeStyle = dk ? '#fff' : '#333'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(dx, dy - 9); ctx.lineTo(dx + 8, dy); ctx.lineTo(dx, dy + 9); ctx.lineTo(dx - 8, dy); ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = fg(.4); ctx.font = '10px monospace'; ctx.textAlign = 'right'; ctx.fillText('→x₁', W - 2, H - 4); ctx.textAlign = 'left'; ctx.fillText('↑x₂', 3, 12);
+        if (!mlp) { ctx.fillStyle = fg(.3); ctx.font = '11px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('Eğitmek için ▶ Eğit', W / 2, H / 2); }
+    }
+
+    function drawPDiag() {
+        const c = gc('cpd'); if (!c) return; const ctx = c.getContext('2d'), W = c.width, H = c.height, dk = dark();
+        ctx.fillStyle = bg(); ctx.fillRect(0, 0, W, H);
+        const R = 14, nd = { x1: { x: R + 6, y: H * .27, label: 'x₁', col: C.pos }, x2: { x: R + 6, y: H * .62, label: 'x₂', col: C.w2 }, b: { x: R + 6, y: H * .9, label: 'b', col: C.bias }, sum: { x: W * .5, y: H * .5, label: 'Σ' }, act: { x: W * .73, y: H * .5, label: 'σ' }, out: { x: W - R - 5, y: H * .5, label: 'ŷ' } };
+        const lw = n => Math.min(3, Math.max(.8, Math.abs(n) * 2));
+        const arr = (x1, y1, x2, y2, color, w) => {
+            ctx.strokeStyle = color; ctx.lineWidth = w || 1.5; ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+            const a = Math.atan2(y2 - y1, x2 - x1); ctx.fillStyle = color; ctx.beginPath(); ctx.moveTo(x2, y2); ctx.lineTo(x2 - 8 * Math.cos(a - .35), y2 - 8 * Math.sin(a - .35)); ctx.lineTo(x2 - 8 * Math.cos(a + .35), y2 - 8 * Math.sin(a + .35)); ctx.closePath(); ctx.fill();
+        };
+        arr(nd.x1.x + R, nd.x1.y, nd.sum.x - R, nd.sum.y, C.pos, lw(P.w1)); arr(nd.x2.x + R, nd.x2.y, nd.sum.x - R, nd.sum.y, C.w2, lw(P.w2));
+        ctx.strokeStyle = C.bias; ctx.lineWidth = 1; ctx.setLineDash([4, 3]); ctx.beginPath(); ctx.moveTo(nd.b.x + R, nd.b.y); ctx.lineTo(nd.sum.x, nd.sum.y + R + 4); ctx.stroke(); ctx.setLineDash([]);
+        arr(nd.sum.x + R, nd.sum.y, nd.act.x - R, nd.act.y, fg(.5)); arr(nd.act.x + R, nd.act.y, nd.out.x - R, nd.out.y, fg(.5));
+        const f2 = v => (v >= 0 ? '+' : '') + v.toFixed(2);
+        const midLbl = (x1, y1, x2, y2, txt, col) => { ctx.fillStyle = col; ctx.font = 'bold 9px monospace'; ctx.textAlign = 'center'; ctx.fillText(txt, (x1 + x2) / 2, (y1 + y2) / 2 - 7); };
+        midLbl(nd.x1.x + R, nd.x1.y, nd.sum.x - R, nd.sum.y, f2(P.w1), C.pos); midLbl(nd.x2.x + R, nd.x2.y, nd.sum.x - R, nd.sum.y, f2(P.w2), C.w2);
+        ctx.fillStyle = C.bias; ctx.font = 'bold 9px monospace'; ctx.textAlign = 'center'; ctx.fillText(f2(P.b), (nd.b.x + nd.sum.x) / 2 + 5, (nd.b.y + nd.sum.y) / 2 - 5);
+        Object.entries(nd).forEach(([k, n]) => {
+            ctx.beginPath(); ctx.arc(n.x, n.y, R, 0, Math.PI * 2); ctx.fillStyle = n.col ? n.col + '25' : (dk ? 'rgba(255,255,255,.07)' : 'rgba(0,0,0,.05)'); ctx.fill();
+            ctx.strokeStyle = n.col || fg(.5); ctx.lineWidth = 1.5; ctx.stroke(); ctx.fillStyle = n.col || fg(.85); ctx.font = 'bold 11px monospace'; ctx.textAlign = 'center'; ctx.fillText(n.label, n.x, n.y + 4);
+        });
+        const sz = P.w1 * .5 + P.w2 * .5 + P.b; ctx.fillStyle = fg(.45); ctx.font = '9px monospace'; ctx.textAlign = 'center'; ctx.fillText('z=' + sz.toFixed(2), nd.sum.x, nd.sum.y + R + 11); ctx.fillText((pMode === 'cls' ? sig(sz) : sz).toFixed(2), nd.out.x, nd.out.y + R + 11);
+    }
+
+    function getPos(W, H) { return ARCH.map((n, l) => { const x = 50 + (l / (ARCH.length - 1)) * (W - 100), sp = Math.min(44, (H - 55) / Math.max(n, 1)); return Array.from({ length: n }, (_, ni) => ({ x, y: H / 2 + (ni - (n - 1) / 2) * sp })); }); }
+
+    function drawNet(id, animP, prT) {
+        const c = gc(id); if (!c || !mlp) return; const ctx = c.getContext('2d'), W = c.width, H = c.height, dk = dark();
+        ctx.fillStyle = bg(); ctx.fillRect(0, 0, W, H); const pos = getPos(W, H), pt = prT || 0; let maxW = 0;
+        for (let l = 0; l < mlp.W.length; l++) { for (const r of mlp.W[l]) { for (const w of r) maxW = Math.max(maxW, Math.abs(w)); } } maxW = Math.max(maxW, .1);
+        for (let l = 0; l < ARCH.length - 1; l++) {
+            for (let ni = 0; ni < ARCH[l]; ni++) {
+                for (let nj = 0; nj < ARCH[l + 1]; nj++) {
+                    const w = mlp.W[l][nj][ni]; if (pt > 0 && Math.abs(w) < pt) continue;
+                    const abs = Math.abs(w), a = Math.max(.04, abs / maxW * .65), lw = Math.max(.3, abs / maxW * 2.5), animated = animP !== undefined && l < Math.floor(animP * (ARCH.length - 1) + .5);
+                    ctx.strokeStyle = animated ? 'rgba(239,159,39,0.7)' : (w > 0 ? `rgba(59,139,212,${a})` : `rgba(216,90,48,${a})`);
+                    ctx.lineWidth = lw; ctx.beginPath(); ctx.moveTo(pos[l][ni].x, pos[l][ni].y); ctx.lineTo(pos[l + 1][nj].x, pos[l + 1][nj].y); ctx.stroke();
+                }
+            }
+        }
+        const lns = ['Input', 'H.1', 'H.2', 'Out'];
+        for (let l = 0; l < ARCH.length; l++) {
+            ctx.fillStyle = fg(.38); ctx.font = '9px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(lns[l], pos[l][0].x, H - 5);
+            for (let ni = 0; ni < ARCH[l]; ni++) {
+                const { x, y } = pos[l][ni], act = mlpA ? Math.max(0, mlpA[l][ni]) : 0, Rn = l === ARCH.length - 1 ? 16 : 10, isAn = animP !== undefined && l <= Math.floor(animP * (ARCH.length - 1) + .5);
+                ctx.beginPath(); ctx.arc(x, y, Rn, 0, Math.PI * 2);
+                if (isAn && act > .05) { ctx.fillStyle = dk ? `rgba(239,159,39,${.15 + act * .5})` : `rgba(180,110,0,${.1 + act * .4})`; ctx.strokeStyle = dk ? 'rgba(239,159,39,.85)' : C.bias; }
+                else { ctx.fillStyle = dk ? `rgba(59,139,212,${.08 + act * .4})` : `rgba(59,139,212,${.07 + act * .3})`; ctx.strokeStyle = dk ? 'rgba(80,155,225,.7)' : 'rgba(59,139,212,.7)'; }
+                ctx.lineWidth = 1.4; ctx.fill(); ctx.stroke();
+                if (l === ARCH.length - 1 && mlpA) { ctx.fillStyle = fg(.9); ctx.font = 'bold 9px monospace'; ctx.textAlign = 'center'; ctx.fillText(act.toFixed(2), x, y + 3); }
+            }
+        }
+        if (pt > 0) { const ws = getWs(), rem = ws.filter(w => w >= pt).length; ctx.fillStyle = fg(.32); ctx.font = '9px sans-serif'; ctx.textAlign = 'left'; ctx.fillText(`τ=${pt.toFixed(3)}  ${rem}/51 aktif`, 5, H - 6); }
+    }
+
+    function getWs() { const ws = []; if (!mlp) return ws; for (let l = 0; l < mlp.W.length; l++) { for (const r of mlp.W[l]) { for (const w of r) ws.push(Math.abs(w)); } } return ws; }
+
+    function drawPruneEffects() {
+        const c = gc('cpe'); if (!c || !mlp) return; const ctx = c.getContext('2d'), W = c.width, H = c.height; ctx.fillStyle = bg(); ctx.fillRect(0, 0, W, H);
+        const ws = getWs().slice().sort((a, b) => a - b), total = ws.length, pts = [];
+        for (let pct = 0; pct <= 90; pct += 5) {
+            const ci = Math.min(Math.floor(pct / 100 * total), total - 1), tau = ws[ci] || 0, rem = ws.filter(w => w >= tau).length; let cor = 0;
+            for (let i = 0; i < CLS.X.length; i++) { if ((fwdPruned(CLS.X[i], tau) > .5) === (CLS.y[i] === 1)) cor++; }
+            pts.push({ pct, acc: cor / CLS.X.length * 100, sizeB: rem * 4 });
+        }
+        const pad = { l: 36, r: 42, t: 22, b: 20 }, cW = W - pad.l - pad.r, cH = H - pad.t - pad.b;
+        ctx.strokeStyle = gr(); ctx.lineWidth = .5;
+        for (let i = 0; i <= 4; i++) { const y = pad.t + i * cH / 4; ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(W - pad.r, y); ctx.stroke(); }
+        const maxSz = pts[0].sizeB, aY = v => pad.t + (1 - Math.max(v - 50, 0) / 52) * cH, sY = v => pad.t + (1 - v / maxSz) * cH;
+        ctx.strokeStyle = C.pos; ctx.lineWidth = 2; ctx.beginPath(); pts.forEach((p, i) => { const x = pad.l + (p.pct / 90) * cW; i === 0 ? ctx.moveTo(x, aY(p.acc)) : ctx.lineTo(x, aY(p.acc)); }); ctx.stroke();
+        pts.forEach(p => { const x = pad.l + (p.pct / 90) * cW; ctx.fillStyle = C.pos; ctx.beginPath(); ctx.arc(x, aY(p.acc), 2.5, 0, Math.PI * 2); ctx.fill(); });
+        ctx.strokeStyle = C.bias; ctx.lineWidth = 1.5; ctx.setLineDash([5, 3]); ctx.beginPath(); pts.forEach((p, i) => { const x = pad.l + (p.pct / 90) * cW; i === 0 ? ctx.moveTo(x, sY(p.sizeB)) : ctx.lineTo(x, sY(p.sizeB)); }); ctx.stroke(); ctx.setLineDash([]);
+        pts.forEach(p => { const x = pad.l + (p.pct / 90) * cW; ctx.fillStyle = C.bias; ctx.beginPath(); ctx.arc(x, sY(p.sizeB), 2, 0, Math.PI * 2); ctx.fill(); });
+        const curX = pad.l + (pruneP / 90) * cW; ctx.strokeStyle = fg(.25); ctx.lineWidth = 1; ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.moveTo(curX, pad.t); ctx.lineTo(curX, pad.t + cH); ctx.stroke(); ctx.setLineDash([]);
+        ctx.fillStyle = fg(.28); ctx.font = '9px monospace'; ctx.textAlign = 'center'; ctx.fillText('şu an', curX, pad.t - 5);
+        ctx.fillStyle = C.pos; ctx.font = '9px monospace'; ctx.textAlign = 'left'; ctx.fillText('— doğruluk %', pad.l, pad.t - 7);
+        ctx.fillStyle = C.bias; ctx.textAlign = 'right'; ctx.fillText('-- boyut B', W - pad.r + 1, pad.t - 7);
+        ctx.fillStyle = fg(.38); ctx.textAlign = 'center'; ctx.fillText('budama %', pad.l + cW / 2, H - 2);
+        ctx.textAlign = 'right'; [100, 80, 60].forEach(v => { ctx.fillStyle = fg(.4); ctx.fillText(v, pad.l - 2, aY(v) + 3); });
+        ctx.textAlign = 'left'; [maxSz, maxSz / 2, 0].forEach(v => { ctx.fillStyle = fg(.35); ctx.fillText(v.toFixed(0) + 'B', W - pad.r + 2, sY(v) + 3); });
+        [0, 30, 60, 90].forEach(p => { ctx.fillStyle = fg(.35); ctx.textAlign = 'center'; ctx.font = '9px monospace'; ctx.fillText(p, pad.l + (p / 90) * cW, pad.t + cH + 12); });
+    }
+
+    function drawQuantChart() {
+        const c = gc('cq'); if (!c || !mlp) return; const ctx = c.getContext('2d'), W = c.width, H = c.height; ctx.fillStyle = bg(); ctx.fillRect(0, 0, W, H);
+        const rem = Math.max(1, getWs().filter(w => w >= pruneT).length);
+        const items = [ { bits: 32, label: 'FP32', col: '#3B8BD4', sizeB: rem * 4, accDrop: 0 }, { bits: 16, label: 'FP16', col: '#14B8A6', sizeB: rem * 2, accDrop: 0.2 }, { bits: 8, label: 'INT8', col: '#1D9E75', sizeB: rem * 1, accDrop: 1.1 }, { bits: 4, label: 'INT4', col: '#EF9F27', sizeB: Math.ceil(rem * .5), accDrop: 2.8 } ];
+        const maxSz = items[0].sizeB, pad = { l: 48, r: 12, t: 16, b: 30 }, cH = H - pad.t - pad.b, barW = Math.floor((W - pad.l - pad.r - 3 * 14) / 4);
+        ctx.strokeStyle = gr(); ctx.lineWidth = .5; [.25, .5, .75, 1].forEach(f => { const y = pad.t + (1 - f) * cH; ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(W - pad.r, y); ctx.stroke(); });
+        items.forEach((it, i) => {
+            const x = pad.l + i * (barW + 14), bH = Math.max(4, it.sizeB / maxSz * cH), by = pad.t + cH - bH, active = it.bits === qBits;
+            ctx.fillStyle = active ? it.col + (dark() ? 'dd' : 'bb') : it.col + '33'; ctx.beginPath(); ctx.roundRect(x, by, barW, bH, 3); ctx.fill();
+            if (active) { ctx.strokeStyle = it.col; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.roundRect(x, by, barW, bH, 3); ctx.stroke(); }
+            ctx.fillStyle = active ? it.col : fg(.5); ctx.font = (active ? 'bold ' : '') + '10px monospace'; ctx.textAlign = 'center'; ctx.fillText(it.label, x + barW / 2, pad.t + cH + 11);
+            const sStr = it.sizeB >= 1024 ? (it.sizeB / 1024).toFixed(2) + 'KB' : it.sizeB + 'B'; ctx.fillText(sStr, x + barW / 2, by - 4);
+            const bd = `-${it.accDrop.toFixed(1)}%`; ctx.fillStyle = it.accDrop === 0 ? '#1D9E75' : '#888780'; ctx.font = '9px monospace'; ctx.fillText(bd, x + barW / 2, pad.t + cH + 22);
+        });
+        ctx.fillStyle = fg(.38); ctx.font = '9px monospace'; ctx.textAlign = 'right';
+        [maxSz, maxSz * .5, 0].forEach(v => { const y = pad.t + (1 - v / maxSz) * cH; ctx.fillStyle = fg(.4); ctx.fillText(v >= 1024 ? (v / 1024).toFixed(2) + 'KB' : v + 'B', pad.l - 2, y + 3); });
+        ctx.fillStyle = fg(.3); ctx.textAlign = 'center'; ctx.fillText('(alt satır = tahmini doğruluk kaybı)', pad.l + (W - pad.l - pad.r) / 2, H - 1);
+    }
+
+    function setPrune(pct) {
+        if (!mlp) return; pruneP = pct; gc('pr-pct').textContent = '%' + pct;
+        const ws = getWs().slice().sort((a, b) => a - b), total = ws.length, ci = Math.min(Math.floor(pct / 100 * total), total - 1); pruneT = ws[ci] || 0;
+        const rem = ws.filter(w => w >= pruneT).length, rmvd = total - rem, comp = (total / Math.max(rem, 1)).toFixed(1), sz = (rem * 4 / 1024).toFixed(2);
+        let cor = 0; for (let i = 0; i < CLS.X.length; i++) { if ((fwdPruned(CLS.X[i], pruneT) > .5) === (CLS.y[i] === 1)) cor++; }
+        gc('pr-rem').textContent = rem + '/' + total; gc('pr-comp').textContent = comp + '×'; gc('pr-acc').textContent = (cor / CLS.X.length * 100).toFixed(1) + '%'; gc('pr-size').textContent = sz + 'KB';
+        gc('pr-tau').textContent = pruneT.toFixed(4); gc('pr-rmvd').textContent = rmvd; gc('pr-rem2').textContent = rem;
+        drawNet('cpr', undefined, pruneT); drawPruneEffects(); updateIoT(); drawQuantChart();
+    }
+
+    function pruneFine(d) { const sl = gc('pr-sl'); sl.value = Math.max(0, Math.min(90, +sl.value + d)); setPrune(+sl.value); }
+    function setQ(bits) { qBits = bits; [32, 16, 8, 4].forEach(b => gc('q' + b).style.fontWeight = '400'); gc('q' + bits).style.fontWeight = '500'; drawQuantChart(); updateIoT(); }
+    function selDev(el) { document.querySelectorAll('.dc').forEach(d => d.classList.remove('sel')); el.classList.add('sel'); selDevice = { name: el.dataset.name, ram: +el.dataset.ram, flash: +el.dataset.flash }; updateIoT(); }
+
+    function updateIoT() {
+        if (!mlp) return;
+        const rem = Math.max(1, getWs().filter(w => w >= pruneT).length), sB = rem * qBits / 8, sKB = sB / 1024, sStr = sKB < 1 ? sB.toFixed(0) + 'B' : sKB.toFixed(2) + 'KB';
+        const ramB = Math.max(...ARCH) * 4, ramStr = ramB + 'B', ops = ARCH.reduce((s, n, i) => s + (i > 0 ? n * ARCH[i - 1] : 0), 0) * 2;
+        const mhz = { 'Arduino Nano': 16, 'ESP32': 240, 'STM32F4': 168, 'RP2040': 133, 'Jetson Nano': 1400 }[selDevice.name] || 100;
+        const infUs = (ops / (mhz * 1e6) * 1e6).toFixed(1), infStr = parseFloat(infUs) < 1000 ? infUs + 'μs' : (parseFloat(infUs) / 1000).toFixed(2) + 'ms';
+        const fits = sKB <= selDevice.flash && ramB / 1024 <= selDevice.ram;
+        gc('iot-ms').textContent = sStr; gc('iot-ram').textContent = ramStr; gc('iot-inf').textContent = infStr;
+        gc('iot-compat').textContent = fits ? '✓ Uyumlu' : '✗ Sığmaz'; gc('iot-compat').style.color = fits ? '#1D9E75' : '#D85A30';
+    }
+
+    function genCode() {
+        if (!mlp) { gc('ard-code').value = '// Önce sinir ağını eğitin (② Sinir Ağı tabı).'; return; }
+        const bits = qBits, tau = pruneT; let maxW = 0;
+        for (let l = 0; l < mlp.W.length; l++) { for (const r of mlp.W[l]) { for (const w of r) maxW = Math.max(maxW, Math.abs(w)); } } maxW = Math.max(maxW, .001);
+        const sc8 = 127, sc4 = 7;
+        const qw = (w, bits) => Math.abs(w) < tau ? 0 : bits <= 4 ? Math.min(14, Math.max(0, Math.round(w / maxW * sc4) + sc4)) : bits <= 8 ? Math.max(-127, Math.min(127, Math.round(w / maxW * sc8))) : parseFloat(w.toFixed(6));
+        const qb = (b, bits) => bits <= 8 ? Math.max(-127, Math.min(127, Math.round(b / maxW * sc8))) : parseFloat(b.toFixed(6));
+        const rem = getWs().filter(w => w >= tau).length, dtype = bits <= 4 ? 'uint8_t' : bits <= 8 ? 'int8_t' : 'float';
+        let co = '// =============================================\n';
+        co += `// Arduino Neural Network — Otomatik Üretildi\n`;
+        co += `// Mimari     : ${ARCH.join(' → ')}\n`;
+        co += `// Budama     : τ=${tau.toFixed(4)} | ${rem}/${getWs().length} aktif ağırlık\n`;
+        co += `// Niceleme   : ${bits}-bit (${bits<=4?'INT4 packed 2/byte':bits<=8?'INT8 PROGMEM':'FP32'})\n`;
+        co += `// Model Boyutu: ${(rem*bits/8/1024).toFixed(2)} KB\n`;
+        co += '// =============================================\n\n';
+        co += '#include <Arduino.h>\n#include <math.h>\n';
+        if (bits <= 8) co += '#include <avr/pgmspace.h>\n'; co += '\n';
+        if (bits <= 8) co += `const float W_SCALE = ${(maxW/(bits<=4?sc4:sc8)).toFixed(6)}f;\n\n`;
+        for (let l = 0; l < mlp.W.length; l++) {
+            const nO = ARCH[l + 1], nI = ARCH[l]; co += `// Katman ${l} ağırlıkları [${nO}x${nI}]\n`;
+            if (bits === 4) {
+                const bpr = Math.ceil(nI / 2); co += `const uint8_t W${l}[${nO}][${bpr}] PROGMEM = {\n`;
+                for (let j = 0; j < nO; j++) {
+                    const pk = []; for (let k = 0; k < nI; k += 2) { const a = qw(mlp.W[l][j][k], 4), b2 = k + 1 < nI ? qw(mlp.W[l][j][k + 1], 4) : sc4; pk.push(a | (b2 << 4)); }
+                    co += `  {${pk.join(', ')}}${j<nO-1?',':''}\n`;
+                }
+                co += `};\nconst int8_t b${l}[${nO}] PROGMEM = {${mlp.b[l].map(b=>qb(b,8)).join(', ')}};\n\n`;
+            } else if (bits <= 8) {
+                co += `const ${dtype} W${l}[${nO}][${nI}] PROGMEM = {\n`;
+                for (let j = 0; j < nO; j++) { co += `  {${mlp.W[l][j].map(w=>qw(w,bits)).join(', ')}}${j<nO-1?',':''}\n`; }
+                co += `};\nconst ${dtype} b${l}[${nO}] PROGMEM = {${mlp.b[l].map(b=>qb(b,bits)).join(', ')}};\n\n`;
+            } else {
+                co += `const float W${l}[${nO}][${nI}] = {\n`;
+                for (let j = 0; j < nO; j++) { co += `  {${mlp.W[l][j].map(w=>qw(w,bits)+'f').join(', ')}}${j<nO-1?',':''}\n`; }
+                co += `};\nconst float b${l}[${nO}] = {${mlp.b[l].map(b=>qb(b,bits)+'f').join(', ')}};\n\n`;
+            }
+        }
+        if (bits === 4) { co += `// INT4 ağırlık okuyucu (low nibble=çift idx, high nibble=tek idx)\nfloat rd4(const uint8_t* arr, int r, int c, int nc) {\n  uint8_t b = pgm_read_byte(arr + r*((nc+1)/2) + c/2);\n  int8_t n = (c%2==0) ? (b & 0x0F) : ((b>>4) & 0x0F);\n  return (n - ${sc4}) * W_SCALE;\n}\n\n`; }
+        co += `float relu_f(float x) { return x > 0.0f ? x : 0.0f; }\n`; co += `float sigmoid_f(float x) { return 1.0f / (1.0f + expf(-x)); }\n\n`; co += `float predict(float x1, float x2) {\n`;
+        const lv = ['input', 'h0', 'h1', 'output']; co += `  float ${lv[0]}[2] = {x1, x2};\n`;
+        for (let l = 0; l < mlp.W.length; l++) {
+            const nI = ARCH[l], nO = ARCH[l + 1], v = lv[l + 1], pv = lv[l]; co += `  float ${v}[${nO}];\n  for(int j=0; j<${nO}; j++) {\n`;
+            if (bits === 4) { co += `    ${v}[j] = (float)(int8_t)pgm_read_byte(&b${l}[j]) * W_SCALE;\n`; co += `    for(int k=0; k<${nI}; k++) ${v}[j] += rd4(&W${l}[0][0], j, k, ${nI}) * ${pv}[k];\n`; }
+            else if (bits <= 8) { co += `    ${v}[j] = (float)(int8_t)pgm_read_byte(&b${l}[j]) * W_SCALE;\n`; co += `    for(int k=0; k<${nI}; k++) ${v}[j] += (float)(int8_t)pgm_read_byte(&W${l}[j][k]) * W_SCALE * ${pv}[k];\n`; }
+            else { co += `    ${v}[j] = b${l}[j];\n`; co += `    for(int k=0; k<${nI}; k++) ${v}[j] += W${l}[j][k] * ${pv}[k];\n`; }
+            co += `    ${v}[j] = ${l<mlp.W.length-1?'relu_f':'sigmoid_f'}(${v}[j]);\n  }\n`;
+        }
+        co += `  return output[0];\n}\n\nvoid setup() {\n  Serial.begin(9600);\n  Serial.println("NN Hazir!");\n`;
+        if (bits <= 8) co += `  Serial.print("Flash: "); Serial.print(sizeof(W0)+sizeof(b0)+sizeof(W1)+sizeof(b1)+sizeof(W2)+sizeof(b2)); Serial.println(" bytes");\n`;
+        co += `}\n\nvoid loop() {\n  // A0 ve A1 pinlerinden normalize edilmis girdi\n`; co += `  float x1 = analogRead(A0) / 1023.0f;\n  float x2 = analogRead(A1) / 1023.0f;\n`; co += `  float prob = predict(x1, x2);\n  int cls = prob > 0.5f ? 1 : 0;\n`; co += `  Serial.print("x1="); Serial.print(x1,3);\n  Serial.print(" x2="); Serial.print(x2,3);\n`; co += `  Serial.print(" -> p="); Serial.print(prob,4);\n  Serial.print(" class="); Serial.println(cls);\n`; co += `  delay(500);\n}\n`;
+        gc('ard-code').value = co;
+    }
+
+    function cpCode() { if (!gc('ard-code').value.startsWith('//') && gc('ard-code').value.length < 80) genCode(); const t = gc('ard-code'); t.select(); try { document.execCommand('copy'); } catch (e) {} }
+    function dlCode() { genCode(); const blob = new Blob([gc('ard-code').value], { type: 'text/plain' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'nn_pruned.ino'; a.click(); }
+
+    function pToggle() { pTrain = !pTrain; gc('btn-pt').textContent = pTrain ? '⏸ Durdur' : '▶ Eğit'; if (pTrain) pIv = setInterval(pStep, 80); else clearInterval(pIv); }
+    function pReset() { clearInterval(pIv); pTrain = false; gc('btn-pt').textContent = '▶ Eğit'; P = { w1: (Math.random() - .5) * .4, w2: (Math.random() - .5) * .4, b: 0 }; pEp = 0; pLoss = []; CLS = genCls(); REG = genReg(); gc('p-ep').textContent = 'Epoch: 0'; ['p-loss', 'p-acc'].forEach(id => gc(id).textContent = '—'); gc('p-iter').textContent = '0'; drawScatter(); drawPDiag(); drawLossC('plc', []); }
+    function setM(m) { pMode = m; gc('bm-cls').style.fontWeight = m === 'cls' ? '500' : '400'; gc('bm-reg').style.fontWeight = m === 'reg' ? '500' : '400'; pReset(); }
+
+    function nToggle() { nTrain = !nTrain; gc('btn-nt').textContent = nTrain ? '⏸ Durdur' : '▶ Eğit'; if (nTrain) nIv = setInterval(mlpStep, 100); else clearInterval(nIv); }
+    function nReset() { clearInterval(nIv); nTrain = false; gc('btn-nt').textContent = '▶ Eğit'; initMLP(); gc('n-ep').textContent = 'Epoch: 0'; ['n-loss', 'n-acc'].forEach(id => gc(id).textContent = '—'); drawNNScatter(); drawNet('cn'); drawLossC('nlc', []); updatePred(); }
+
+    function nForward() {
+        if (!mlp) return; const smp = CLS.X[Math.floor(Math.random() * CLS.X.length)]; mlpA = fwd(smp); fwdFrm = 0; if (fwdId) cancelAnimationFrame(fwdId);
+        function step() { fwdFrm++; drawNet('cn', fwdFrm / 48); if (fwdFrm < 48) fwdId = requestAnimationFrame(step); else { fwdId = null; setTimeout(() => drawNet('cn'), 600); } }
+        fwdId = requestAnimationFrame(step);
+    }
+
+    function reinit() {
+        const panel = document.querySelector('.ns.on'); if (!panel) return;
+        const fw = Math.max(200, Math.floor(panel.offsetWidth || 620)), hw = Math.floor((fw - 8) / 2);
+        [['cs', 210], ['cpd', 210], ['cns', 210], ['cn', 210], ['cpr', 210], ['cpe', 210]].forEach(([id, h]) => { const c = gc(id); if (c) { c.width = hw; c.height = h; } });
+        [['plc', 65], ['nlc', 65], ['cq', 140]].forEach(([id, h]) => { const c = gc(id); if (c) { c.width = fw; c.height = h; } });
+    }
+
+    function drawAll() {
+        const idx = [...document.querySelectorAll('.ns')].findIndex(s => s.classList.contains('on'));
+        if (idx === 0) { drawScatter(); drawPDiag(); drawLossC('plc', pLoss); }
+        else if (idx === 1) { drawNNScatter(); if (mlp) drawNet('cn'); drawLossC('nlc', nLoss); }
+        else if (idx === 2) { if (mlp) { drawNet('cpr', undefined, pruneT); drawPruneEffects(); } }
+        else if (idx === 3) { drawQuantChart(); }
+    }
+
+    function st(idx) {
+        document.querySelectorAll('.ns').forEach((s, i) => s.classList.toggle('on', i === idx));
+        document.querySelectorAll('.nt').forEach((t, i) => t.classList.toggle('on', i === idx));
+        setTimeout(() => { reinit(); drawAll(); if (idx === 2) setPrune(+gc('pr-sl').value); if (idx === 3) { drawQuantChart(); updateIoT(); } }, 60);
+    }
+
+    setTimeout(() => {
+        CLS = genCls(); REG = genReg(); P = { w1: (Math.random() - .5) * .4, w2: (Math.random() - .5) * .4, b: 0 };
+        initMLP(); reinit();
+        const params = mlp.W.reduce((s, l) => s + l.length * l[0].length, 0) + mlp.b.reduce((s, b) => s + b.length, 0);
+        gc('n-params').textContent = params; gc('n-size').textContent = (params * 4 / 1024).toFixed(2) + 'KB'; gc('pr-rem').textContent = params + '/' + params;
+        drawScatter(); drawPDiag(); drawLossC('plc', []); drawNNScatter(); setQ(32); updateIoT();
+        window.addEventListener('resize', () => { reinit(); drawAll(); }); // Tarayıcı boyutu değişirse canvasları yeniden ayarla
+        matchMedia('(prefers-color-scheme:dark)').addEventListener('change', () => { reinit(); drawAll(); });
+    }, 200);
+</script>
+</body>
+</html>

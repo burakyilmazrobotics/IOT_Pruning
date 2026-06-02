@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <title>VİZAR Lab: Uçtan Uca Edge AI ve Optimizasyon Arabirimi</title>
+    <style>
+        :root { --bg: #121212; --panel: #1e1e2f; --border: #333; --accent: #00d2d3; --text: #eee; --danger: #ff6b6b; --success: #1dd1a1; }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: var(--bg); color: var(--text); display: flex; height: 100vh; overflow: hidden; }
+        
+        /* Layout */
+        #sidebar { width: 350px; background: var(--panel); border-right: 1px solid var(--border); display: flex; flex-direction: column; overflow-y: auto; }
+        #main { flex-grow: 1; display: flex; flex-direction: column; padding: 20px; gap: 20px; overflow-y: auto; }
+        .row { display: flex; gap: 20px; flex-grow: 1; }
+        .col { flex: 1; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 15px; display: flex; flex-direction: column; }
+        
+        /* Sidebar Elements */
+        .section { padding: 20px; border-bottom: 1px solid var(--border); }
+        .section-title { font-size: 14px; text-transform: uppercase; color: #888; margin-bottom: 15px; letter-spacing: 1px; font-weight: bold; }
+        
+        .radio-group { display: flex; gap: 10px; margin-bottom: 15px; }
+        .radio-group label { flex: 1; background: #2f3542; text-align: center; padding: 8px; border-radius: 4px; cursor: pointer; font-size: 14px; transition: 0.2s; border: 1px solid transparent; }
+        .radio-group input { display: none; }
+        .radio-group input:checked + label { background: rgba(0, 210, 211, 0.2); border-color: var(--accent); color: var(--accent); }
+        
+        button { width: 100%; padding: 12px; background: var(--accent); color: #000; border: none; border-radius: 4px; font-weight: bold; cursor: pointer; transition: 0.2s; margin-bottom: 10px; }
+        button:hover { filter: brightness(1.1); }
+        button.secondary { background: #576574; color: #fff; }
+        
+        .slider-row { margin-bottom: 15px; }
+        .slider-row label { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 5px; color: #aaa; }
+        .slider-row input[type=range] { width: 100%; }
+
+        /* Metrics & Math */
+        .metric { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px dashed #444; font-size: 14px; }
+        .metric-val { font-weight: bold; color: var(--accent); }
+        .math-box { background: #000; padding: 15px; border-radius: 6px; font-family: monospace; font-size: 14px; color: #a4b0be; text-align: center; border: 1px solid #444; margin-bottom: 10px;}
+        .math-box span.highlight { color: var(--accent); font-weight: bold;}
+        
+        canvas { background: #111; border-radius: 4px; width: 100%; height: 100%; min-height: 300px; object-fit: contain;}
+        .canvas-wrapper { flex-grow: 1; position: relative; }
+    </style>
+</head>
+<body>
+
+    <div id="sidebar">
+        <div class="section">
+            <h2 style="font-size: 18px; color: var(--accent); margin-bottom: 5px;">VİZAR Lab</h2>
+            <p style="font-size: 12px; color: #888;">Makine Öğrenmesi & Edge AI Optimizasyonu</p>
+        </div>
+
+        <div class="section">
+            <div class="section-title">1. Problem ve Mimari</div>
+            
+            <div class="radio-group">
+                <input type="radio" name="task" id="t-class" value="class" checked>
+                <label for="t-class">Sınıflandırma</label>
+                <input type="radio" name="task" id="t-reg" value="reg">
+                <label for="t-reg">Regresyon</label>
+            </div>
+            
+            <div class="radio-group">
+                <input type="radio" name="model" id="m-perc" value="perc" checked>
+                <label for="m-perc">Perceptron</label>
+                <input type="radio" name="model" id="m-nn" value="nn">
+                <label for="m-nn">Neural Network</label>
+            </div>
+            
+            <button id="btn-generate" class="secondary">Veriyi ve Ağı Sıfırla</button>
+        </div>
+
+        <div class="section">
+            <div class="section-title">2. Eğitim (Training)</div>
+            <button id="btn-train">Modeli Eğit (50 Epoch)</button>
+            <div class="metric"><span>Toplam Epoch:</span> <span id="val-epoch" class="metric-val">0</span></div>
+            <div class="metric"><span>Performans:</span> <span id="val-perf" class="metric-val">Bekleniyor</span></div>
+        </div>
+
+        <div class="section">
+            <div class="section-title">3. Edge AI Optimizasyonu</div>
+            <p style="font-size: 11px; color: #aaa; margin-bottom: 10px;">Eğitim bittikten sonra model boyutunu ve hassasiyetini düşürerek uç cihaz simülasyonu yapın.</p>
+            
+            <div class="slider-row">
+                <label><span>Budama Eşiği (Pruning)</span> <span id="val-prune">0.00</span></label>
+                <input type="range" id="sl-prune" min="0" max="2.0" step="0.05" value="0">
+            </div>
+            
+            <div class="slider-row">
+                <label><span>Bit Derinliği (Quantization)</span> <span id="val-bit">32-bit (Float)</span></label>
+                <input type="range" id="sl-bit" min="2" max="32" step="1" value="32">
+            </div>
+
+            <div class="metric"><span>Aktif Parametreler:</span> <span id="val-params" class="metric-val" style="color: var(--success);">0</span></div>
+            <div class="metric"><span>Tahmini Bellek:</span> <span id="val-mem" class="metric-val" style="color: var(--danger);">0 Bytes</span></div>
+        </div>
+    </div>
+
+    <div id="main">
+        <div class="math-box" id="math-display">
+            Denklem Yükleniyor...
+        </div>
+        
+        <div class="row">
+            <div class="col">
+                <h3 style="font-size: 15px; margin-bottom: 10px; color: #888;">Veri Düzlemi ve Modelin Tahmini</h3>
+                <div class="canvas-wrapper"><canvas id="canvas-data"></canvas></div>
+            </div>
+            <div class="col">
+                <h3 style="font-size: 15px; margin-bottom: 10px; color: #888;">Ağ Mimarisi ve Ağırlıklar (Topoloji)</h3>
+                <div class="canvas-wrapper"><canvas id="canvas-net"></canvas></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- GLOABAL DURUM (STATE) ---
+        let state = {
+            task: 'class', // 'class' veya 'reg'
+            model: 'perc', // 'perc' veya 'nn'
+            epochs: 0,
+            pruneThresh: 0,
+            bitDepth: 32,
+            data: [], // {x:[], y:[]}
+            weights: {}, // Model ağırlıkları
+            performance: 0 // Accuracy veya MSE
+        };
+
+        // --- DOM ELEMENTLERİ ---
+        const UI = {
+            taskRadios: document.querySelectorAll('input[name="task"]'),
+            modelRadios: document.querySelectorAll('input[name="model"]'),
+            btnGen: document.getElementById('btn-generate'),
+            btnTrain: document.getElementById('btn-train'),
+            slPrune: document.getElementById('sl-prune'),
+            slBit: document.getElementById('sl-bit'),
+            valEpoch: document.getElementById('val-epoch'),
+            valPerf: document.getElementById('val-perf'),
+            valPrune: document.getElementById('val-prune'),
+            valBit: document.getElementById('val-bit'),
+            valParams: document.getElementById('val-params'),
+            valMem: document.getElementById('val-mem'),
+            mathDisp: document.getElementById('math-display'),
+            ctxData: document.getElementById('canvas-data').getContext('2d'),
+            ctxNet: document.getElementById('canvas-net').getContext('2d')
+        };
+
+        const canvasW = 600, canvasH = 400;
+        document.getElementById('canvas-data').width = canvasW; document.getElementById('canvas-data').height = canvasH;
+        document.getElementById('canvas-net').width = canvasW; document.getElementById('canvas-net').height = canvasH;
+
+        // --- MATEMATİK & OPTİMİZASYON YARDIMCILARI ---
+        // Quantization Simülasyonu: Kayan noktalı sayıyı n-bit grid'e oturtur
+        function quantize(val, bits) {
+            if(bits === 32) return val;
+            const levels = Math.pow(2, bits) - 1;
+            const range = 6.0; // Tahmini max ağırlık genliği (-3 to +3)
+            const step = range / levels;
+            // Değeri step katlarına yuvarla
+            return Math.round(val / step) * step;
+        }
+
+        // Pruning ve Quantization Uygulanmış Ağırlığı Getir
+        function getOptW(val) {
+            if (Math.abs(val) < state.pruneThresh) return 0.0;
+            return quantize(val, state.bitDepth);
+        }
+
+        // Tanh Aktivasyonu
+        function tanh(x) { return Math.tanh(x); }
+        function tanh_d(x) { let t = Math.tanh(x); return 1 - t*t; }
+
+        // --- VERİ ÜRETİMİ ---
+        function generateData() {
+            state.data = [];
+            Math.seedrandom = 42; // Tutarlılık için
+            
+            for(let i=0; i<150; i++) {
+                if(state.task === 'class') {
+                    // Sınıflandırma: 2D Girdi (x1, x2)
+                    let x1 = (Math.random() * 10) - 5;
+                    let x2 = (Math.random() * 10) - 5;
+                    let y;
+                    if(state.model === 'perc') {
+                        // Perceptron için lineer ayrılabilir veri
+                        y = (1.2 * x1 - x2 > 0) ? 1 : -1;
+                    } else {
+                        // NN için iç içe halkalar (non-linear)
+                        y = (Math.sqrt(x1*x1 + x2*x2) < 3.5) ? 1 : -1;
+                    }
+                    state.data.push({x: [x1, x2], y: y});
+                } else {
+                    // Regresyon: 1D Girdi (x)
+                    let x = (Math.random() * 10) - 5;
+                    let y;
+                    if(state.model === 'perc') {
+                        // Lineer regresyon (y = 0.8x + gürültü)
+                        y = 0.8 * x + (Math.random()*2-1);
+                    } else {
+                        // Non-lineer regresyon (y = sin(x)*3 + gürültü)
+                        y = Math.sin(x) * 3 + (Math.random()*1-0.5);
+                    }
+                    state.data.push({x: [x], y: y});
+                }
+            }
+        }
+
+        // --- MODEL İLKLEME ---
+        function initModel() {
+            let inputSize = state.task === 'class' ? 2 : 1;
+            
+            if(state.model === 'perc') {
+                state.weights = {
+                    W: Array(inputSize).fill(0).map(() => Math.random()*2-1),
+                    b: Math.random()*2-1
+                };
+            } else {
+                // NN: 1 Gizli Katman (5 Nöron)
+                let hiddenSize = 5;
+                state.weights = {
+                    W1: Array(inputSize).fill(0).map(()=> Array(hiddenSize).fill(0).map(()=> Math.random()*2-1)),
+                    b1: Array(hiddenSize).fill(0),
+                    W2: Array(hiddenSize).fill(0).map(()=> Math.random()*2-1),
+                    b2: Math.random()*2-1
+                };
+            }
+            state.epochs = 0;
+            updateDenklem();
+            render();
+        }
+
+        // --- İLERİ BESLEME (FORWARD PASS) ---
+        // Çıktı: Pruning ve Quantization uygulanmış ağırlıklarla tahmin üretir
+        function forward(xArray) {
+            if(state.model === 'perc') {
+                let sum = getOptW(state.weights.b);
+                for(let i=0; i<xArray.length; i++) {
+                    sum += xArray[i] * getOptW(state.weights.W[i]);
+                }
+                return state.task === 'class' ? (sum > 0 ? 1 : -1) : sum;
+            } else {
+                // NN İleri Besleme
+                let hiddenSize = 5;
+                let hOut = Array(hiddenSize).fill(0);
+                
+                for(let j=0; j<hiddenSize; j++) {
+                    let sum = getOptW(state.weights.b1[j]);
+                    for(let i=0; i<xArray.length; i++) {
+                        sum += xArray[i] * getOptW(state.weights.W1[i][j]);
+                    }
+                    hOut[j] = tanh(sum);
+                }
+                
+                let finalSum = getOptW(state.weights.b2);
+                for(let j=0; j<hiddenSize; j++) {
+                    finalSum += hOut[j] * getOptW(state.weights.W2[j]);
+                }
+                
+                return state.task === 'class' ? (finalSum > 0 ? 1 : -1) : finalSum;
+            }
+        }
+
+        // --- EĞİTİM DÖNGÜSÜ (TRAIN EPOCH) ---
+        // Not: Eğitim her zaman orijinal ağırlıklar (32-bit float, budama yok) üzerinden gradyan hesaplar.
+        function trainEpochs(epochs) {
+            const lr = state.model === 'perc' ? 0.01 : 0.005;
+            
+            for(let e=0; e<epochs; e++) {
+                for(let p of state.data) {
+                    if(state.model === 'perc') {
+                        let sum = state.weights.b;
+                        for(let i=0; i<p.x.length; i++) sum += p.x[i] * state.weights.W[i];
+                        
+                        let pred = state.task === 'class' ? Math.sign(sum||1) : sum;
+                        let error = p.y - sum; // MSE türevi mantığı
+                        
+                        // Perceptron update
+                        for(let i=0; i<p.x.length; i++) {
+                            state.weights.W[i] += lr * error * p.x[i];
+                        }
+                        state.weights.b += lr * error;
+
+                    } else {
+                        // NN Backprop (1 Katman)
+                        let hiddenSize = 5;
+                        let z1 = Array(hiddenSize).fill(0);
+                        let a1 = Array(hiddenSize).fill(0);
+                        
+                        // İleri (Gerçek ağırlıklarla)
+                        for(let j=0; j<hiddenSize; j++) {
+                            z1[j] = state.weights.b1[j];
+                            for(let i=0; i<p.x.length; i++) z1[j] += p.x[i] * state.weights.W1[i][j];
+                            a1[j] = tanh(z1[j]);
+                        }
+                        
+                        let z2 = state.weights.b2;
+                        for(let j=0; j<hiddenSize; j++) z2 += a1[j] * state.weights.W2[j];
+                        
+                        // Hata (Classification'da MSE as a proxy works fine for convergence here)
+                        let error = p.y - z2;
+                        
+                        // Geri yayılım (Çıktı Katmanı)
+                        let dW2 = Array(hiddenSize).fill(0);
+                        for(let j=0; j<hiddenSize; j++) dW2[j] = error * a1[j];
+                        let db2 = error;
+                        
+                        // Geri yayılım (Gizli Katman)
+                        let dW1 = Array(p.x.length).fill(0).map(()=>Array(hiddenSize).fill(0));
+                        let db1 = Array(hiddenSize).fill(0);
+                        
+                        for(let j=0; j<hiddenSize; j++) {
+                            let dz1 = error * state.weights.W2[j] * tanh_d(z1[j]);
+                            db1[j] = dz1;
+                            for(let i=0; i<p.x.length; i++) {
+                                dW1[i][j] = dz1 * p.x[i];
+                            }
+                        }
+                        
+                        // Ağırlık Güncelleme
+                        state.weights.b2 += lr * db2;
+                        for(let j=0; j<hiddenSize; j++) state.weights.W2[j] += lr * dW2[j];
+                        
+                        for(let j=0; j<hiddenSize; j++) {
+                            state.weights.b1[j] += lr * db1[j];
+                            for(let i=0; i<p.x.length; i++) {
+                                state.weights.W1[i][j] += lr * dW1[i][j];
+                            }
+                        }
+                    }
+                }
+            }
+            state.epochs += epochs;
+            render();
+        }
+
+        // --- MATEMATİK DENKLEMİ GÖSTERİMİ ---
+        function updateDenklem() {
+            let eq = "";
+            if(state.model === 'perc') {
+                if(state.task === 'class') {
+                    eq = "Sınıflandırma = <span class='highlight'>sign</span> ( \u2211(w\u2092 \u00B7 x\u2092) + b )";
+                } else {
+                    eq = "Regresyon (y) = <span class='highlight'>\u2211(w\u2092 \u00B7 x\u2092) + b</span>";
+                }
+            } else {
+                if(state.task === 'class') {
+                    eq = "Sınıf = <span class='highlight'>sign</span> ( \u2211 ( W\u2082 \u00B7 <span class='highlight'>tanh</span>(W\u2081 \u00B7 X + B\u2081) ) + B\u2082 )";
+                } else {
+                    eq = "Tahmin (y) = \u2211 ( W\u2082 \u00B7 <span class='highlight'>tanh</span>(W\u2081 \u00B7 x + B\u2081) ) + B\u2082";
+                }
+            }
+            UI.mathDisp.innerHTML = `Matematiksel Karar Formülü: <br><br> ${eq}`;
+        }
+
+        // --- GÖRSELLEŞTİRME VE ÇİZİM ---
+        function render() {
+            UI.valEpoch.innerText = state.epochs;
+            drawDataCanvas();
+            drawNetCanvas();
+            updateMetrics();
+        }
+
+        // Veri Düzlemini Çiz
+        function drawDataCanvas() {
+            const ctx = UI.ctxData;
+            ctx.clearRect(0,0,canvasW, canvasH);
+            
+            // Eksenler
+            ctx.strokeStyle = '#333'; ctx.lineWidth = 1; ctx.beginPath();
+            ctx.moveTo(0, canvasH/2); ctx.lineTo(canvasW, canvasH/2);
+            ctx.moveTo(canvasW/2, 0); ctx.lineTo(canvasW/2, canvasH);
+            ctx.stroke();
+
+            const scaleX = canvasW/12, scaleY = canvasH/12;
+            const toX = val => canvasW/2 + val*scaleX;
+            const toY = val => canvasH/2 - val*scaleY;
+
+            // 1. Arka Plan veya Çizgi (Tahmin)
+            if(state.task === 'class') {
+                // Contour (Karar Sınırı)
+                const step = 8;
+                for(let px=0; px<canvasW; px+=step) {
+                    for(let py=0; py<canvasH; py+=step) {
+                        let mx = (px - canvasW/2)/scaleX;
+                        let my = -(py - canvasH/2)/scaleY;
+                        let pred = forward([mx, my]);
+                        ctx.fillStyle = pred > 0 ? 'rgba(0,210,211,0.2)' : 'rgba(255,107,107,0.2)';
+                        ctx.fillRect(px, py, step, step);
+                    }
+                }
+            } else {
+                // Regresyon Eğrisi
+                ctx.strokeStyle = 'var(--accent)'; ctx.lineWidth = 3; ctx.beginPath();
+                for(let px=0; px<=canvasW; px+=2) {
+                    let mx = (px - canvasW/2)/scaleX;
+                    let predY = forward([mx]);
+                    if(px===0) ctx.moveTo(px, toY(predY));
+                    else ctx.lineTo(px, toY(predY));
+                }
+                ctx.stroke();
+            }
+
+            // 2. Veri Noktaları
+            for(let p of state.data) {
+                ctx.beginPath();
+                if(state.task === 'class') {
+                    ctx.arc(toX(p.x[0]), toY(p.x[1]), 5, 0, Math.PI*2);
+                    ctx.fillStyle = p.y === 1 ? '#00d2d3' : '#ff6b6b';
+                } else {
+                    ctx.arc(toX(p.x[0]), toY(p.y), 4, 0, Math.PI*2);
+                    ctx.fillStyle = '#feca57';
+                }
+                ctx.fill(); ctx.strokeStyle='#111'; ctx.stroke();
+            }
+        }
+
+        // Ağ Mimarisi Grafını Çiz
+        function drawNetCanvas() {
+            const ctx = UI.ctxNet;
+            ctx.clearRect(0,0,canvasW, canvasH);
+            
+            let activeWeights = 0;
+            let totalWeights = 0;
+
+            const drawEdge = (x1,y1, x2,y2, rawWeight) => {
+                totalWeights++;
+                let w = getOptW(rawWeight);
+                if(w === 0) return; // Pruned!
+                activeWeights++;
+                
+                ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x2,y2);
+                ctx.strokeStyle = w > 0 ? '#1dd1a1' : '#ff6b6b';
+                ctx.lineWidth = Math.min(8, Math.max(0.5, Math.abs(w)*3));
+                ctx.globalAlpha = Math.min(1, Math.abs(w)+0.2);
+                ctx.stroke(); ctx.globalAlpha = 1.0;
+            };
+
+            const drawNode = (x,y, lbl) => {
+                ctx.beginPath(); ctx.arc(x,y, 18, 0, Math.PI*2);
+                ctx.fillStyle = '#2f3542'; ctx.fill();
+                ctx.strokeStyle = '#a4b0be'; ctx.lineWidth=2; ctx.stroke();
+                ctx.fillStyle = '#fff'; ctx.font="12px sans-serif"; ctx.textAlign="center"; ctx.textBaseline="middle";
+                ctx.fillText(lbl, x, y);
+            };
+
+            let inNodes = state.task === 'class' ? 2 : 1;
+            let inY = inNodes === 2 ? [canvasH/3, 2*canvasH/3] : [canvasH/2];
+            let inX = 100, hidX = 300, outX = 500;
+
+            if(state.model === 'perc') {
+                // Perceptron Çizimi
+                for(let i=0; i<inNodes; i++) {
+                    drawEdge(inX, inY[i], outX, canvasH/2, state.weights.W[i]);
+                    drawNode(inX, inY[i], `x${i+1}`);
+                }
+                drawNode(outX, canvasH/2, 'y');
+                // Bias
+                totalWeights++;
+                if(getOptW(state.weights.b) !== 0) activeWeights++;
+            } else {
+                // NN Çizimi
+                let hidNodes = 5;
+                let hidSpace = canvasH / (hidNodes+1);
+                
+                for(let i=0; i<inNodes; i++) {
+                    for(let j=0; j<hidNodes; j++) {
+                        drawEdge(inX, inY[i], hidX, hidSpace*(j+1), state.weights.W1[i][j]);
+                    }
+                    drawNode(inX, inY[i], `x${i+1}`);
+                }
+                
+                for(let j=0; j<hidNodes; j++) {
+                    drawEdge(hidX, hidSpace*(j+1), outX, canvasH/2, state.weights.W2[j]);
+                    drawNode(hidX, hidSpace*(j+1), `h${j+1}`);
+                    totalWeights++; // bias1
+                    if(getOptW(state.weights.b1[j]) !== 0) activeWeights++;
+                }
+                drawNode(outX, canvasH/2, 'y');
+                totalWeights++; // bias2
+                if(getOptW(state.weights.b2) !== 0) activeWeights++;
+            }
+
+            // Metrikleri Güncelle
+            UI.valParams.innerText = `${activeWeights} / ${totalWeights}`;
+            // Byte hesabı: Aktif ağırlık sayısı * (Bit Derinliği / 8)
+            let bytes = activeWeights * (state.bitDepth / 8);
+            UI.valMem.innerText = `${bytes.toFixed(1)} Bytes`;
+        }
+
+        // Model Performansını (Accuracy / MSE) Hesapla
+        function updateMetrics() {
+            let errorCount = 0;
+            let mseSum = 0;
+            
+            for(let p of state.data) {
+                let pred = forward(p.x);
+                if(state.task === 'class') {
+                    if(pred !== p.y) errorCount++;
+                } else {
+                    mseSum += Math.pow(p.y - pred, 2);
+                }
+            }
+            
+            if(state.task === 'class') {
+                let acc = 100 - (errorCount / state.data.length * 100);
+                UI.valPerf.innerText = `Accuracy: %${acc.toFixed(1)}`;
+                UI.valPerf.style.color = acc > 80 ? 'var(--success)' : (acc > 50 ? '#feca57' : 'var(--danger)');
+            } else {
+                let mse = mseSum / state.data.length;
+                UI.valPerf.innerText = `MSE (Hata): ${mse.toFixed(2)}`;
+                UI.valPerf.style.color = mse < 1.0 ? 'var(--success)' : (mse < 3.0 ? '#feca57' : 'var(--danger)');
+            }
+        }
+
+        // --- OLAY DİNLEYİCİLERİ (EVENT LISTENERS) ---
+        UI.taskRadios.forEach(r => r.addEventListener('change', (e) => {
+            state.task = e.target.value;
+            generateData(); initModel();
+        }));
+        
+        UI.modelRadios.forEach(r => r.addEventListener('change', (e) => {
+            state.model = e.target.value;
+            initModel();
+        }));
+
+        UI.btnGen.addEventListener('click', () => { generateData(); initModel(); });
+        UI.btnTrain.addEventListener('click', () => trainEpochs(50));
+        
+        UI.slPrune.addEventListener('input', (e) => {
+            state.pruneThresh = parseFloat(e.target.value);
+            UI.valPrune.innerText = state.pruneThresh.toFixed(2);
+            render();
+        });
+
+        UI.slBit.addEventListener('input', (e) => {
+            state.bitDepth = parseInt(e.target.value);
+            UI.valBit.innerText = state.bitDepth === 32 ? '32-bit (Float)' : `${state.bitDepth}-bit (INT)`;
+            render();
+        });
+
+        // --- İLK ÇALIŞTIRMA ---
+        generateData();
+        initModel();
+
+    </script>
+</body>
+</html>

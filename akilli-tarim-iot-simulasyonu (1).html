@@ -1,0 +1,734 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Akıllı Tarım IoT — Uç Birim Karar Destek Paneli</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=Space+Mono:wght@400;700&family=Sora:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#0a0f0b; --panel:#111a12; --panel2:#0d140e; --line:#243018; --line2:#33422a;
+  --txt:#e7efe3; --muted:#8aa07f; --muted2:#5e7256;
+  --green:#7ad87a; --green-d:#4fa84f; --amber:#f0aa33; --cyan:#56c4e0;
+  --water:#3fa8d8; --soil:#c08a4e; --red:#e76a5e;
+  --display:'Syne',sans-serif; --mono:'Space Mono',ui-monospace,monospace; --body:'Sora',system-ui,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{
+  background:radial-gradient(1100px 600px at 85% -15%,#16241522,transparent 60%),var(--bg);
+  color:var(--txt);font-family:var(--body);font-size:14px;line-height:1.45;-webkit-font-smoothing:antialiased;
+}
+body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;opacity:.03;
+  background-image:linear-gradient(var(--green) 1px,transparent 1px),linear-gradient(90deg,var(--green) 1px,transparent 1px);
+  background-size:40px 40px;mask-image:radial-gradient(circle at 50% 25%,#000,transparent 78%)}
+.app{position:relative;z-index:1;max-width:1320px;margin:0 auto;padding:16px 18px 26px}
+
+/* ---- top bar ---- */
+.topbar{display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between;
+  background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:11px 15px;margin-bottom:12px}
+.brand{display:flex;align-items:center;gap:13px;min-width:0}
+.logo{width:38px;height:38px;border-radius:10px;display:grid;place-items:center;font-size:20px;
+  background:linear-gradient(140deg,#16341f,#0e1d12);border:1px solid var(--line2);flex:0 0 auto}
+.brand .t1{font-family:var(--display);font-weight:800;font-size:17px;letter-spacing:-.01em;line-height:1.05}
+.brand .t1 em{color:var(--green);font-style:normal}
+.brand .t2{font-family:var(--mono);font-size:10px;letter-spacing:.22em;text-transform:uppercase;color:var(--muted2)}
+.status{display:flex;align-items:center;gap:14px;font-family:var(--mono)}
+.status .clock{font-size:22px;font-weight:700;line-height:1}
+.status .meta{font-size:10px;color:var(--muted2);letter-spacing:.12em;text-align:right}
+.status .wx{font-size:11px;color:var(--amber)}
+
+/* ---- controls ---- */
+.controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+.ctl-label{font-family:var(--mono);font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted2);margin:0 2px}
+button{font-family:var(--body);cursor:pointer;border:1px solid var(--line2);background:#162018;color:var(--txt);
+  padding:7px 12px;border-radius:9px;font-size:13px;font-weight:500;transition:.15s;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+button:hover{border-color:var(--green-d);background:#1b261c}
+button.primary{background:var(--green);color:#0a0f0b;border-color:var(--green);font-weight:700}
+button.primary:hover{filter:brightness(1.07)}
+button.warn:hover{border-color:var(--amber);color:var(--amber)}
+button.danger:hover{border-color:var(--red);color:var(--red)}
+.seg{display:flex;border:1px solid var(--line2);border-radius:9px;overflow:hidden}
+.seg button{border:none;border-right:1px solid var(--line2);border-radius:0;padding:7px 11px;font-size:12px}
+.seg button:last-child{border-right:none}
+.seg button.active{background:var(--green);color:#0a0f0b;font-weight:700}
+.divider{width:1px;height:24px;background:var(--line2);margin:0 4px}
+.grow{flex:1}
+
+/* ---- pipeline strip ---- */
+.pipe{display:flex;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:14px;
+  padding:12px 14px;margin-bottom:12px;overflow-x:auto}
+.stage{flex:1 1 0;min-width:128px;display:flex;flex-direction:column;gap:2px;padding:6px 8px;border-radius:10px;transition:.25s;border:1px solid transparent}
+.stage.lit{border-color:var(--green-d);background:#5fb85c12;box-shadow:0 0 18px -8px #5fb85c}
+.stage.lit-amber{border-color:var(--amber);background:#f0aa3312;box-shadow:0 0 18px -8px #f0aa33}
+.stage .row1{display:flex;align-items:center;gap:8px}
+.stage .ic{font-size:18px;line-height:1}
+.stage .num{font-family:var(--mono);font-size:9px;color:var(--muted2);letter-spacing:.1em}
+.stage h3{font-family:var(--display);font-weight:700;font-size:14px;margin:0;letter-spacing:-.01em}
+.stage .ro{font-family:var(--mono);font-size:11px;color:var(--muted)}
+.stage .ro b{color:var(--green)}
+.connector{flex:0 0 40px;align-self:stretch;position:relative;overflow:hidden;min-height:46px}
+.connector::before{content:"";position:absolute;top:50%;left:2px;right:2px;height:2px;transform:translateY(-50%);
+  background:repeating-linear-gradient(90deg,var(--line2) 0 6px,transparent 6px 11px);opacity:.8}
+.connector .lbl{position:absolute;top:3px;left:50%;transform:translateX(-50%);font-family:var(--mono);font-size:8px;
+  letter-spacing:.04em;color:var(--muted2);white-space:nowrap}
+.particle{position:absolute;left:-9px;top:50%;width:6px;height:6px;border-radius:50%;transform:translateY(-50%);
+  animation:flow var(--dur,800ms) linear forwards;will-change:left}
+@keyframes flow{to{left:calc(100% + 9px)}}
+/* actuator inline chip + vertical branch */
+.actuator{flex:0 0 auto;display:flex;align-items:center;gap:10px;padding:7px 12px;border-radius:11px;
+  border:1px solid var(--line2);background:#0e150f;transition:.25s;margin-left:6px}
+.actuator.on{border-color:var(--water);background:#0e2026;box-shadow:0 0 18px -8px var(--water)}
+.pumpwrap{position:relative;display:flex;flex-direction:column;align-items:center}
+.vbranch{width:30px;height:14px;position:relative;overflow:hidden}
+.vbranch::before{content:"";position:absolute;left:50%;top:0;bottom:0;width:2px;transform:translateX(-50%);background:var(--line2)}
+.vparticle{position:absolute;left:50%;top:-8px;width:6px;height:6px;border-radius:50%;transform:translateX(-50%);
+  background:var(--water);box-shadow:0 0 7px var(--water);animation:vflow var(--dur,650ms) linear forwards}
+@keyframes vflow{to{top:calc(100% + 8px)}}
+.pump{width:36px;height:36px;border-radius:50%;border:2px solid var(--line2);display:grid;place-items:center;font-size:17px;transition:.25s}
+.actuator.on .pump{border-color:var(--water);animation:spin 1.3s linear infinite;background:#0a1c24}
+@keyframes spin{to{transform:rotate(360deg)}}
+.actuator .a-txt .num{font-family:var(--mono);font-size:9px;color:var(--muted2);letter-spacing:.1em}
+.actuator .a-txt h3{font-family:var(--display);font-size:13px;margin:0}
+.actuator .a-state{font-family:var(--mono);font-size:11px;color:var(--muted)}
+.actuator.on .a-state{color:var(--water)}
+
+/* ---- main dashboard grid ---- */
+.dash{display:grid;grid-template-columns:268px 1fr 372px;gap:12px;align-items:start}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:13px 14px}
+.panel > .ph{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:11px}
+.panel h4{font-family:var(--display);font-weight:700;font-size:14px;margin:0}
+.panel .ph .hint{font-family:var(--mono);font-size:9.5px;color:var(--muted2);letter-spacing:.08em;text-transform:uppercase}
+
+/* sensors */
+.sensor{display:grid;grid-template-columns:84px 1fr 54px;gap:8px;align-items:center;margin-bottom:9px;font-family:var(--mono);font-size:11.5px}
+.sensor:last-child{margin-bottom:0}
+.sensor .s-name{color:var(--muted);font-size:11px}
+.sensor .s-track{height:7px;background:#1a2419;border-radius:5px;overflow:hidden}
+.sensor .s-track > i{display:block;height:100%;border-radius:5px;transition:width .35s}
+.sensor .s-val{text-align:right;color:var(--txt)}
+.sensor.alert .s-val{color:var(--red)}
+.gen-line{margin-top:11px;padding-top:10px;border-top:1px dashed var(--line2);font-family:var(--mono);font-size:11px;color:var(--muted)}
+.gen-line b{color:var(--cyan)}
+
+/* metrics chips */
+.chips{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-bottom:11px}
+.chip{border:1px solid var(--line);border-radius:11px;padding:10px 11px;background:var(--panel2)}
+.chip .c-label{font-family:var(--mono);font-size:9px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);display:flex;align-items:center;gap:6px}
+.chip .c-val{font-family:var(--display);font-weight:800;font-size:23px;line-height:1.1;margin-top:4px;letter-spacing:-.02em}
+.chip .m-unit{font-size:11px;color:var(--muted);font-family:var(--mono);font-weight:400}
+.chip .c-sub{font-family:var(--mono);font-size:9.5px;color:var(--muted2);margin-top:2px}
+.chip.raw .c-val{color:var(--red)} .chip.smart .c-val{color:var(--green)} .chip.save .c-val{color:var(--amber)} .chip.local .c-val{color:var(--cyan)}
+.dot{width:7px;height:7px;border-radius:50%;flex:0 0 auto}
+.bar{height:4px;border-radius:3px;background:#1a2419;margin-top:8px;overflow:hidden}
+.bar > i{display:block;height:100%;border-radius:3px;transition:width .4s}
+
+/* chart */
+canvas{width:100%;height:128px;display:block;background:#0b110b;border:1px solid var(--line);border-radius:10px}
+.legend{display:flex;gap:14px;font-family:var(--mono);font-size:10px;color:var(--muted);margin-top:8px;flex-wrap:wrap}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{width:13px;height:3px;border-radius:2px}
+
+/* event feed */
+.feed-panel{display:flex;flex-direction:column}
+.kdis{font-family:var(--mono);font-size:9.5px;color:var(--muted2);line-height:1.55;background:var(--panel2);
+  border:1px dashed var(--line2);border-radius:8px;padding:7px 9px;margin-bottom:9px}
+.kdis b{color:var(--green)}
+.log{display:flex;flex-direction:column;gap:7px;overflow-y:auto;max-height:362px;padding-right:4px}
+.log::-webkit-scrollbar{width:7px}
+.log::-webkit-scrollbar-thumb{background:#26331f;border-radius:4px}
+.log:empty::after{content:"▶ Başlat'a basın — kararlar ve buluta giden bilgi paketleri burada akacak.";
+  font-family:var(--mono);font-size:10.5px;color:var(--muted2);display:block;padding:14px 4px;line-height:1.6}
+.evt{border-left:3px solid var(--green-d);background:var(--panel2);border-radius:0 9px 9px 0;padding:7px 10px;animation:pop .28s ease}
+.evt.ev-amber{border-color:var(--amber)} .evt.ev-water{border-color:var(--water)} .evt.ev-red{border-color:var(--red)}
+@keyframes pop{from{opacity:0;transform:translateX(-7px)}to{opacity:1;transform:none}}
+.evt .e-head{display:flex;justify-content:space-between;font-family:var(--mono);font-size:10px;color:var(--muted2)}
+.evt .e-title{font-weight:600;font-size:12.5px;margin:2px 0 4px}
+.evt .e-json{font-family:var(--mono);font-size:10px;color:var(--cyan);background:#091013;border:1px solid #163039;border-radius:6px;padding:5px 7px;overflow-x:auto;white-space:pre}
+.evt .e-bytes{font-family:var(--mono);font-size:9.5px;color:var(--amber);margin-top:4px}
+
+/* notes (collapsible) */
+details.notes{margin-top:12px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:0 15px}
+details.notes summary{list-style:none;cursor:pointer;padding:13px 0;font-family:var(--display);font-weight:700;font-size:14px;display:flex;align-items:center;gap:9px}
+details.notes summary::-webkit-details-marker{display:none}
+details.notes summary .chev{font-family:var(--mono);color:var(--green);transition:.2s}
+details.notes[open] summary .chev{transform:rotate(90deg)}
+.notes-body{padding:2px 0 16px;border-top:1px solid var(--line)}
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:14px}
+.step{background:var(--panel2);border:1px solid var(--line);border-radius:11px;padding:12px 13px}
+.step .s-num{font-family:var(--mono);font-size:10px;color:var(--green);letter-spacing:.1em}
+.step h5{font-family:var(--display);font-size:13.5px;margin:6px 0 5px}
+.step p{font-size:12px;color:var(--muted);margin:0}
+.vs{display:flex;gap:12px;flex-wrap:wrap;margin-top:14px;font-family:var(--mono);font-size:11.5px}
+.vs > div{flex:1 1 240px;border:1px solid var(--line);border-radius:10px;padding:11px 13px;background:var(--panel2)}
+.vs .t{font-weight:700;margin-bottom:5px}.vs .bad .t{color:var(--red)}.vs .good .t{color:var(--green)}
+.idea{font-size:12.5px;color:var(--muted);margin:14px 0 0}.idea b{color:var(--txt)}
+
+footer{margin-top:12px;font-family:var(--mono);font-size:10px;color:var(--muted2);display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px}
+
+@media(max-width:1080px){
+  .dash{grid-template-columns:1fr 1fr}
+  .feed-panel{grid-column:1 / -1}
+  .steps{grid-template-columns:1fr}
+}
+@media(max-width:680px){ .dash{grid-template-columns:1fr} .chips{grid-template-columns:1fr 1fr} }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- TOP BAR -->
+  <div class="topbar">
+    <div class="brand">
+      <div class="logo">🌾</div>
+      <div>
+        <div class="t1">Akıllı Tarım IoT · <em>Bilgi yükleyen</em> mimari</div>
+        <div class="t2">Uç Birim Karar Destek Sistemi · Sulama Ağı</div>
+      </div>
+    </div>
+    <div class="status">
+      <div class="meta">
+        <div id="dayLabel">GÜN 1</div>
+        <div class="wx" id="wx">☀️ Açık</div>
+      </div>
+      <div class="clock" id="clock">06:00</div>
+    </div>
+  </div>
+
+  <!-- CONTROLS -->
+  <div class="controls">
+    <button id="playBtn" class="primary">▶ Başlat</button>
+    <button id="resetBtn">↺ Sıfırla</button>
+    <div class="divider"></div>
+    <span class="ctl-label">Hız</span>
+    <div class="seg" id="speedSeg">
+      <button data-spd="0.5">0.5×</button>
+      <button data-spd="1" class="active">1×</button>
+      <button data-spd="2">2×</button>
+      <button data-spd="4">4×</button>
+    </div>
+    <div class="grow"></div>
+    <span class="ctl-label">Olay</span>
+    <button class="warn" id="rainBtn">🌧️ Yağmur</button>
+    <button class="warn" id="heatBtn">🔥 Sıcak</button>
+    <button class="warn" id="normalBtn">🌤️ Normal</button>
+    <button class="danger" id="anomalyBtn">⚠️ Arıza</button>
+  </div>
+
+  <!-- PIPELINE STRIP -->
+  <div class="pipe">
+    <div class="stage" id="stSense">
+      <div class="row1"><span class="ic">📡</span><span class="num">01 · ALGILAMA</span></div>
+      <h3>Sensör Düğümü</h3>
+      <div class="ro">üretilen: <b id="roGen">0</b> ölçüm</div>
+    </div>
+    <div class="connector" id="c1"><span class="lbl">ham veri →</span></div>
+    <div class="stage" id="stEdge">
+      <div class="row1"><span class="ic">🧠</span><span class="num">02 · UÇ BİRİM</span></div>
+      <h3>Karar Destek</h3>
+      <div class="ro">karar: <b id="roDecision">bekleniyor</b></div>
+    </div>
+    <div class="connector" id="c2"><span class="lbl">bilgi →</span></div>
+    <div class="stage" id="stGw">
+      <div class="row1"><span class="ic">📶</span><span class="num">03 · İLETİM</span></div>
+      <h3>Ağ Geçidi</h3>
+      <div class="ro">gönderim: <b id="roTx">0</b></div>
+    </div>
+    <div class="connector" id="c3"><span class="lbl">internet →</span></div>
+    <div class="stage" id="stCloud">
+      <div class="row1"><span class="ic">☁️</span><span class="num">04 · BULUT</span></div>
+      <h3>Bulut</h3>
+      <div class="ro">bilgi: <b id="roCloud">0</b></div>
+    </div>
+
+    <div class="actuator" id="actuator">
+      <div class="pumpwrap"><div class="vbranch" id="c4"></div><div class="pump">💧</div></div>
+      <div class="a-txt">
+        <div class="num">05 · EYLEYİCİ</div>
+        <h3>Pompa / Vana</h3>
+        <div class="a-state" id="pumpState">KAPALI</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- DASHBOARD GRID -->
+  <div class="dash">
+
+    <!-- col 1: sensors -->
+    <div class="panel">
+      <div class="ph"><h4>Canlı Sensörler</h4><span class="hint">ham akış</span></div>
+      <div id="sensors"></div>
+      <div class="gen-line">Yerel işlenen: <b id="genLine">0</b> ölçüm · uç birimde kalır</div>
+    </div>
+
+    <!-- col 2: metrics + chart -->
+    <div class="panel">
+      <div class="ph"><h4>Ağ Yükü</h4><span class="hint">veri vs bilgi</span></div>
+      <div class="chips">
+        <div class="chip local">
+          <div class="c-label"><span class="dot" style="background:var(--cyan)"></span>Yerel üretilen</div>
+          <div class="c-val" id="mLocal">0<span class="m-unit"> KB</span></div>
+          <div class="c-sub" id="mLocalSub">uç birimde işlendi</div>
+        </div>
+        <div class="chip raw">
+          <div class="c-label"><span class="dot" style="background:var(--red)"></span>Geleneksel → bulut</div>
+          <div class="c-val" id="mRaw">0<span class="m-unit"> KB</span></div>
+          <div class="c-sub">tüm ham veri gitseydi</div>
+        </div>
+        <div class="chip smart">
+          <div class="c-label"><span class="dot" style="background:var(--green)"></span>Bu sistem → bulut</div>
+          <div class="c-val" id="mSmart">0<span class="m-unit"> KB</span></div>
+          <div class="c-sub">yalnızca bilgi</div>
+        </div>
+        <div class="chip save">
+          <div class="c-label"><span class="dot" style="background:var(--amber)"></span>Yük azalması</div>
+          <div class="c-val" id="mSave">0<span class="m-unit"> %</span></div>
+          <div class="bar"><i id="saveBar" style="width:0;background:linear-gradient(90deg,var(--amber),var(--green))"></i></div>
+        </div>
+      </div>
+      <canvas id="chart" width="560" height="128"></canvas>
+      <div class="legend">
+        <span><i style="background:var(--red)"></i> Geleneksel (sürekli ham akış)</span>
+        <span><i style="background:var(--green)"></i> Bu sistem (yalnızca bilgi)</span>
+      </div>
+    </div>
+
+    <!-- col 3: event feed -->
+    <div class="panel feed-panel">
+      <div class="ph"><h4>Buluta Giden Bilgi</h4><span class="hint">ne · neden · kaç bayt</span></div>
+      <div class="kdis">
+        <b>KDS kuralları (uç birimde):</b> nem&lt;%30 &amp; yağış yok &amp; 5–38°C → <b>SULA</b> · nem≥%55 / yağmur → <b>DUR</b> · &gt;38°C → ertele · imkânsız ölçüm → <b>anomali</b> · saat başı → <b>özet</b>
+      </div>
+      <div class="log" id="log"></div>
+    </div>
+  </div>
+
+  <!-- NOTES (collapsible) -->
+  <details class="notes">
+    <summary><span class="chev">▸</span> Öğrenciler için — aşama açıklamaları &amp; anahtar fikir</summary>
+    <div class="notes-body">
+      <div class="steps">
+        <div class="step"><div class="s-num">AŞAMA 01 · ALGILAMA</div><h5>Sensörler</h5><p>Fiziksel dünya sayıya çevrilir. Sık örnekleme ham veri hacmini büyütür; tamamını buluta taşımak pahalı ve gereksizdir.</p></div>
+        <div class="step"><div class="s-num">AŞAMA 02 · UÇ BİRİM</div><h5>Karar Destek</h5><p>Veri kaynağında işlenir. Kural motoru "ne yapmalı?" sorusunu yanıtlar; ham veriyi karar/olay/özet biçiminde <b>bilgiye</b> çevirir.</p></div>
+        <div class="step"><div class="s-num">AŞAMA 03 · İLETİM</div><h5>Ağ Geçidi</h5><p>Yalnızca anlamlı bilgi gönderilir. Olay-bazlı + saatlik özet, bant genişliğini ve enerjiyi dramatik biçimde düşürür.</p></div>
+        <div class="step"><div class="s-num">AŞAMA 04 · BULUT</div><h5>Bulut</h5><p>Depo değil "akıl" katmanı: küçük ama değerli bilgiyi biriktirir, desenleri öğrenir, modeli uç birime geri yükler.</p></div>
+        <div class="step"><div class="s-num">AŞAMA 05 · EYLEYİCİ</div><h5>Pompa / Vana</h5><p>Karar fiziksel eyleme döner. Karar uç birimde alındığı için tepki anlıktır; internet kesilse bile sistem çalışır.</p></div>
+        <div class="step"><div class="s-num">DÖNGÜ</div><h5>Geri Besleme</h5><p>Buluttaki analiz eşikleri/modeli iyileştirir; güncel "akıl" uç birime iner. Buna <b>uç-bulut iş birliği</b> denir.</p></div>
+      </div>
+      <p class="idea"><b>Anahtar fikir — "Veri" ≠ "Bilgi":</b> Sensör saatte binlerce ham sayı üretir; ama gerekli olan "27, 26, 28…" dizisi değil, <b>"toprak kurudu, sulamayı başlattım"</b> bilgisidir. Uç birimin görevi gürültüyü süzüp özü çıkarmaktır.</p>
+      <div class="vs">
+        <div class="bad"><div class="t">⤴ Geleneksel (her veriyi buluta)</div>Yüksek bant genişliği · yüksek enerji · gecikmeli karar · internet yoksa çalışmaz · bulutta veri yığını</div>
+        <div class="good"><div class="t">⤵ Uç birim + KDS (bu sistem)</div>Düşük bant genişliği · uzun pil ömrü · anlık karar · çevrimdışı çalışır · bulutta anlamlı bilgi</div>
+      </div>
+    </div>
+  </details>
+
+  <footer>
+    <span>Eğitim amaçlı standalone simülasyon · tek HTML dosyası · kurulum/internet gerektirmez</span>
+    <span id="tickInfo">döngü: 0 · 1 döngü ≈ 10 sim-dakika</span>
+  </footer>
+
+</div>
+<script>
+"use strict";
+/* =========================================================
+   Akıllı Tarım IoT — Uç Birim Karar Destek Simülasyonu
+   Tek dosya, harici bağımlılık yok.
+   ========================================================= */
+
+// ---- Sabitler (bayt modeli) ----
+const SENSOR_COUNT = 5;
+const BYTES_PER_READING = 24;          // ham ölçüm paketi (zaman damgası + id + değer + protokol)
+const RAW_OVERHEAD = 18;               // geleneksel: her ölçüm ayrı mesaj olarak gider
+const RAW_PER_TICK  = SENSOR_COUNT * (BYTES_PER_READING + RAW_OVERHEAD); // ~210 B/döngü
+const LOCAL_PER_TICK = SENSOR_COUNT * BYTES_PER_READING;                 // yerel üretilen
+const EVENT_BYTES = 64;                // bilgi/olay paketi
+const SUMMARY_BYTES = 96;              // saatlik özet paketi
+const STEP_MIN = 10;                   // 1 döngü = 10 sim-dakika
+const TICKS_PER_HOUR = 60 / STEP_MIN;  // 6 döngü = 1 saat -> saatlik özet
+
+// ---- Durum ----
+let state;
+function freshState(){
+  return {
+    tick:0, minutes:6*60, day:1,
+    weather:"normal",            // normal | rain | heat
+    weatherTicks:0,
+    soil:38,                     // toprak nemi %
+    temp:14, humidity:55, light:20, rain:0,
+    pump:false,
+    decisionText:"bekleniyor",
+    anomalyArmed:false,
+    // sayaçlar
+    gen:0, txPackets:0, cloudRecords:0,
+    localBytes:0, rawBytes:0, smartBytes:0,
+    // saatlik biriktirme
+    acc:{tempSum:0,soilSum:0,n:0,tempMin:99,tempMax:-99,soilMin:999,soilMax:-999,decisions:0},
+    chartRaw:[], chartSmart:[]
+  };
+}
+
+// ---- DOM ----
+const $ = id => document.getElementById(id);
+const els = {
+  clock:$("clock"), day:$("dayLabel"), wx:$("wx"),
+  roGen:$("roGen"), roDecision:$("roDecision"), roTx:$("roTx"), roCloud:$("roCloud"),
+  mLocal:$("mLocal"), mLocalSub:$("mLocalSub"), mRaw:$("mRaw"), mSmart:$("mSmart"),
+  mSave:$("mSave"), saveBar:$("saveBar"),
+  sensors:$("sensors"), log:$("log"), tickInfo:$("tickInfo"), genLine:$("genLine"),
+  pumpState:$("pumpState"), actuator:$("actuator"),
+  stSense:$("stSense"), stEdge:$("stEdge"), stGw:$("stGw"), stCloud:$("stCloud"),
+  c1:$("c1"), c2:$("c2"), c3:$("c3"), c4:$("c4"),
+  chart:$("chart")
+};
+const ctx = els.chart.getContext("2d");
+
+// ---- Sensör tanımları (gösterim) ----
+const SENSORS = [
+  {key:"soil",  name:"Toprak Nemi", unit:"%",  max:100, color:"var(--soil)"},
+  {key:"temp",  name:"Sıcaklık",    unit:"°C", max:50,  color:"var(--amber)"},
+  {key:"humidity",name:"Hava Nemi", unit:"%",  max:100, color:"var(--cyan)"},
+  {key:"light", name:"Işık",        unit:"kLx",max:100, color:"#e0d24f"},
+  {key:"rain",  name:"Yağış",       unit:"mm", max:20,  color:"var(--water)"}
+];
+function buildSensors(){
+  els.sensors.innerHTML = SENSORS.map(s=>`
+    <div class="sensor" id="sen_${s.key}">
+      <span class="s-name">${s.name}</span>
+      <span class="s-track"><i id="bar_${s.key}" style="background:${s.color}"></i></span>
+      <span class="s-val" id="val_${s.key}">–</span>
+    </div>`).join("");
+}
+
+// ---- Yardımcılar ----
+function fmtBytes(b){
+  if(b < 1024) return b.toFixed(0)+"<span class='m-unit'> B</span>";
+  if(b < 1024*1024) return (b/1024).toFixed(1)+"<span class='m-unit'> KB</span>";
+  return (b/1024/1024).toFixed(2)+"<span class='m-unit'> MB</span>";
+}
+function clamp(v,a,b){return Math.max(a,Math.min(b,v));}
+function pad(n){return String(n).padStart(2,"0");}
+
+// ---- Çevre modeli (her döngü) ----
+function stepEnvironment(){
+  const s = state;
+  s.tick++;
+  s.minutes += STEP_MIN;
+  if(s.minutes >= 1440){ s.minutes -= 1440; s.day++; }
+  const hour = s.minutes/60;
+
+  // Günlük sıcaklık eğrisi (öğlen tepe)
+  let base = 16 + 11*Math.sin((hour-9)/24*2*Math.PI);
+  if(s.weather==="heat") base += 13;
+  if(s.weather==="rain") base -= 6;
+  s.temp = clamp(base + (Math.random()*1.6-0.8), -2, 49);
+
+  // Işık (gündüz)
+  s.light = clamp(Math.max(0, Math.sin((hour-6)/12*Math.PI))*90*(s.weather==="rain"?0.35:1) + (Math.random()*4), 0, 100);
+
+  // Hava nemi
+  let humBase = s.weather==="rain"?88:(s.weather==="heat"?28:52);
+  s.humidity = clamp(humBase + (Math.random()*8-4), 8, 99);
+
+  // Yağış
+  if(s.weather==="rain"){ s.rain = clamp(4 + Math.random()*6,0,20); }
+  else { s.rain = Math.max(0, s.rain-3); }
+
+  // Toprak nemi dinamiği
+  const evap = (0.25 + (s.temp>25?(s.temp-25)*0.06:0)) * (s.light/100*0.8+0.4) * (s.humidity<40?1.3:1);
+  let dSoil = -evap;
+  if(s.pump) dSoil += 2.2;                 // sulama kazancı
+  if(s.weather==="rain") dSoil += 1.8 + s.rain*0.12;
+  s.soil = clamp(s.soil + dSoil, 3, 100);
+
+  // Anomali enjeksiyonu
+  let anomaly = null;
+  if(s.anomalyArmed){
+    s.anomalyArmed = false;
+    s.soil = 0;                            // imkânsız ani düşüş
+    anomaly = {sensor:"toprak_nemi", okunan:0, beklenen:Math.round(s.soil)};
+  }
+  return {anomaly};
+}
+
+// ---- Karar Destek Sistemi (uç birimde) ----
+function runDecisionEngine(env){
+  const s = state;
+  const events = [];          // buluta gidecek bilgi paketleri
+  const raining = (s.weather==="rain" || s.rain>1);
+
+  // Anomali kuralı
+  if(env.anomaly){
+    s.decisionText = "ANOMALİ";
+    events.push({
+      cls:"ev-red", icon:"⚠️",
+      title:"Sensör anomalisi — bakım uyarısı",
+      json:{olay:"sensor_anomalisi", sensor:env.anomaly.sensor, okunan:env.anomaly.okunan, durum:"servis_gerekli"},
+      bytes:EVENT_BYTES
+    });
+  }
+
+  // Sulama kararı (durum değişimi varsa bilgi üret)
+  let desired = s.pump;
+  let reason = "";
+  if(s.temp > 38){
+    desired = false; reason = "asiri_sicaklik_>38C";
+  } else if(!raining && s.soil < 30 && s.temp>=5 && s.temp<=38){
+    desired = true; reason = "toprak_nem<30";
+  } else if(raining || s.soil >= 55){
+    desired = false; reason = raining ? "yagis_var" : "toprak_nem>=55";
+  }
+
+  if(desired !== s.pump){
+    s.pump = desired;
+    s.acc.decisions++;
+    s.decisionText = desired ? "SULAMA AÇ" : "SULAMA KAPAT";
+    events.push({
+      cls: desired ? "ev-water":"ev-amber",
+      icon: desired ? "💧":"⏹️",
+      title: desired ? "Sulama başlatıldı" : "Sulama durduruldu",
+      json:{olay: desired?"sulama_acildi":"sulama_kapandi",
+            neden:reason, toprak_nem:Math.round(s.soil), sicaklik:+s.temp.toFixed(1)},
+      bytes:EVENT_BYTES
+    });
+  } else if(!env.anomaly){
+    // durum değişmedi -> buluta hiçbir şey gitmez (işin püf noktası)
+    s.decisionText = s.pump ? "sulanıyor" : (s.temp>38?"sıcak-bekle":"izleniyor");
+  }
+
+  // Saatlik biriktirme
+  const a = s.acc;
+  a.tempSum += s.temp; a.soilSum += s.soil; a.n++;
+  a.tempMin=Math.min(a.tempMin,s.temp); a.tempMax=Math.max(a.tempMax,s.temp);
+  a.soilMin=Math.min(a.soilMin,s.soil); a.soilMax=Math.max(a.soilMax,s.soil);
+
+  // Saat başı özet paketi
+  let summarySent = false;
+  if(s.tick % TICKS_PER_HOUR === 0 && a.n>0){
+    summarySent = true;
+    events.push({
+      cls:"ev-amber", icon:"📊",
+      title:"Saatlik özet paketi",
+      json:{olay:"saatlik_ozet",
+            sic_ort:+(a.tempSum/a.n).toFixed(1), sic_min:+a.tempMin.toFixed(1), sic_maks:+a.tempMax.toFixed(1),
+            nem_ort:Math.round(a.soilSum/a.n), karar_sayisi:a.decisions},
+      bytes:SUMMARY_BYTES
+    });
+    s.acc = {tempSum:0,soilSum:0,n:0,tempMin:99,tempMax:-99,soilMin:999,soilMax:-999,decisions:0};
+  }
+
+  return {events, summarySent};
+}
+
+// ---- Parçacık animasyonu ----
+function spawn(connector, color, dur, glow){
+  const p=document.createElement("span");
+  p.className="particle";
+  p.style.background=color;
+  p.style.top=(28+Math.random()*44)+"%";
+  p.style.setProperty("--dur", dur+"ms");
+  if(glow) p.style.boxShadow="0 0 8px "+color;
+  connector.appendChild(p);
+  setTimeout(()=>p.remove(), dur+60);
+}
+function spawnV(connector, dur){
+  const p=document.createElement("span");
+  p.className="vparticle";
+  p.style.setProperty("--dur",dur+"ms");
+  connector.appendChild(p);
+  setTimeout(()=>p.remove(), dur+60);
+}
+function lit(el, cls){
+  el.classList.add(cls);
+  setTimeout(()=>el.classList.remove(cls), 520);
+}
+
+// ---- Render ----
+function render(events){
+  const s=state;
+  // saat
+  els.clock.textContent = pad(Math.floor(s.minutes/60))+":"+pad(s.minutes%60);
+  els.day.textContent = "GÜN "+s.day;
+  els.wx.textContent = s.weather==="rain"?"🌧️ Yağmurlu":(s.weather==="heat"?"🔥 Sıcak dalgası":"☀️ Açık");
+
+  // sensörler
+  setBar("soil", s.soil, 100, s.soil>0?"":"");
+  setBar("temp", s.temp, 50);
+  setBar("humidity", s.humidity, 100);
+  setBar("light", s.light, 100);
+  setBar("rain", s.rain, 20);
+  $("val_soil").textContent = Math.round(s.soil)+" %";
+  $("val_temp").textContent = s.temp.toFixed(1)+" °C";
+  $("val_humidity").textContent = Math.round(s.humidity)+" %";
+  $("val_light").textContent = Math.round(s.light)+" kLx";
+  $("val_rain").textContent = s.rain.toFixed(1)+" mm";
+  $("sen_soil").classList.toggle("alert", s.soil<30);
+
+  // okumalar
+  els.roGen.textContent = s.gen.toLocaleString("tr-TR");
+  els.roDecision.textContent = s.decisionText;
+  els.roTx.textContent = s.txPackets;
+  els.roCloud.textContent = s.cloudRecords;
+
+  // metrikler
+  els.mLocal.innerHTML = fmtBytes(s.localBytes);
+  els.mLocalSub.textContent = s.gen.toLocaleString("tr-TR")+" ölçüm işlendi";
+  if(els.genLine) els.genLine.textContent = s.gen.toLocaleString("tr-TR");
+  els.mRaw.innerHTML = fmtBytes(s.rawBytes);
+  els.mSmart.innerHTML = fmtBytes(s.smartBytes);
+  const save = s.rawBytes>0 ? (1 - s.smartBytes/s.rawBytes)*100 : 0;
+  els.mSave.innerHTML = save.toFixed(1)+"<span class='m-unit'> %</span>";
+  els.saveBar.style.width = clamp(save,0,100)+"%";
+
+  // pompa
+  els.actuator.classList.toggle("on", s.pump);
+  els.pumpState.textContent = s.pump ? "AÇIK · sulanıyor" : "KAPALI";
+
+  els.tickInfo.textContent = "döngü: "+s.tick+" · 1 döngü ≈ "+STEP_MIN+" sim-dakika";
+
+  // log
+  events.forEach(addLog);
+}
+function setBar(key,val,max){
+  const w = clamp(val/max*100,0,100);
+  $("bar_"+key).style.width = w+"%";
+}
+function addLog(ev){
+  const s=state;
+  const div=document.createElement("div");
+  div.className="evt "+(ev.cls||"");
+  const t = pad(Math.floor(s.minutes/60))+":"+pad(s.minutes%60);
+  div.innerHTML = `
+    <div class="e-head"><span>GÜN ${s.day} · ${t}</span><span>→ BULUT</span></div>
+    <div class="e-title">${ev.icon||""} ${ev.title}</div>
+    <div class="e-json">${JSON.stringify(ev.json,null,1).replace(/\n\s*/g," ").replace(/[{}]/g,"").trim()}</div>
+    <div class="e-bytes">paket boyutu ≈ ${ev.bytes} B · ham olsaydı ${RAW_PER_TICK} B/döngü sürekli</div>`;
+  els.log.prepend(div);
+  while(els.log.children.length>40) els.log.lastChild.remove();
+}
+
+// ---- Grafik ----
+function drawChart(){
+  const w=els.chart.width, h=els.chart.height, s=state;
+  ctx.clearRect(0,0,w,h);
+  // ızgara
+  ctx.strokeStyle="#1b271b"; ctx.lineWidth=1;
+  for(let i=0;i<=4;i++){const y=h*i/4;ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(w,y);ctx.stroke();}
+  const N=80;
+  const raw=s.chartRaw.slice(-N), sm=s.chartSmart.slice(-N);
+  const maxV=Math.max(RAW_PER_TICK, ...sm, 1)*1.15;
+  const xstep=w/(N-1);
+  const line=(arr,color,fill)=>{
+    if(arr.length<2) {
+      // tek noktada da çizgi görünsün
+    }
+    ctx.beginPath();
+    arr.forEach((v,i)=>{
+      const x=i*xstep, y=h-(v/maxV)*h;
+      i?ctx.lineTo(x,y):ctx.moveTo(x,y);
+    });
+    if(fill){
+      ctx.lineTo((arr.length-1)*xstep,h); ctx.lineTo(0,h); ctx.closePath();
+      ctx.fillStyle=fill; ctx.fill(); ctx.beginPath();
+      arr.forEach((v,i)=>{const x=i*xstep,y=h-(v/maxV)*h;i?ctx.lineTo(x,y):ctx.moveTo(x,y);});
+    }
+    ctx.strokeStyle=color; ctx.lineWidth=2; ctx.stroke();
+  };
+  line(raw, "#e76a5e", "#e76a5e1a");
+  line(sm,  "#7ad87a", "#7ad87a22");
+}
+
+// ---- Ana döngü ----
+let timer=null, speed=1, running=false;
+function tick(){
+  const s=state;
+  // 1) algılama
+  s.gen += SENSOR_COUNT;
+  s.localBytes += LOCAL_PER_TICK;
+  s.rawBytes  += RAW_PER_TICK;            // geleneksel daima gönderir
+  lit(els.stSense,"lit");
+  // sensör->edge sürekli akış
+  for(let i=0;i<4;i++) spawn(els.c1, "#7ad87a", 700/Math.sqrt(speed));
+
+  // 2) çevre + karar
+  const env = stepEnvironment();
+  const {events} = runDecisionEngine(env);
+  lit(els.stEdge,"lit");
+
+  // 3) eyleyici (pompa komutu görseli)
+  if(events.some(e=>e.json.olay && e.json.olay.startsWith("sulama"))){
+    spawnV(els.c4, 650/Math.sqrt(speed));
+  }
+
+  // 4) yalnızca bilgi buluta
+  let sentBytes=0;
+  events.forEach(ev=>{
+    sentBytes += ev.bytes;
+    s.txPackets++; s.cloudRecords++;
+    // edge->gateway->cloud parçacık burst
+    const col = ev.cls==="ev-water"?"#3fa8d8":(ev.cls==="ev-red"?"#e76a5e":"#f0aa33");
+    spawn(els.c2, col, 600/Math.sqrt(speed), true);
+    setTimeout(()=>spawn(els.c3, col, 600/Math.sqrt(speed), true), 280);
+    lit(els.stGw,"lit-amber"); 
+    setTimeout(()=>lit(els.stCloud,"lit"),300);
+  });
+  s.smartBytes += sentBytes;
+
+  // grafik verisi
+  s.chartRaw.push(RAW_PER_TICK);
+  s.chartSmart.push(sentBytes);
+
+  render(events);
+  drawChart();
+}
+
+function start(){
+  if(running) return;
+  running=true;
+  $("playBtn").innerHTML="⏸ Duraklat";
+  $("playBtn").classList.remove("primary");
+  schedule();
+}
+function stop(){
+  running=false;
+  $("playBtn").innerHTML="▶ Başlat";
+  $("playBtn").classList.add("primary");
+  clearInterval(timer);
+}
+function schedule(){
+  clearInterval(timer);
+  timer=setInterval(tick, 1100/speed);
+}
+function reset(){
+  stop();
+  state=freshState();
+  buildSensors();
+  els.log.innerHTML="";
+  render([]);
+  drawChart();
+}
+
+// ---- Olay düğmeleri ----
+$("playBtn").onclick = ()=> running?stop():start();
+$("resetBtn").onclick = reset;
+$("rainBtn").onclick   = ()=>{ state.weather="rain"; };
+$("heatBtn").onclick   = ()=>{ state.weather="heat"; };
+$("normalBtn").onclick = ()=>{ state.weather="normal"; };
+$("anomalyBtn").onclick= ()=>{ state.anomalyArmed=true; if(!running)tick(); };
+document.querySelectorAll("#speedSeg button").forEach(b=>{
+  b.onclick=()=>{
+    document.querySelectorAll("#speedSeg button").forEach(x=>x.classList.remove("active"));
+    b.classList.add("active");
+    speed=parseFloat(b.dataset.spd);
+    if(running) schedule();
+  };
+});
+
+// ---- Başlat ----
+reset();
+</script>
+
+</body>
+</html>

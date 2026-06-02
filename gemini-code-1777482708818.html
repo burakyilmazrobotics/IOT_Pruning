@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <title>VİZAR Lab: Uçtan Uca Edge AI ve Derin Ağlar (Deep NN)</title>
+    <style>
+        :root { --bg: #121212; --panel: #1e1e2f; --border: #333; --accent: #00d2d3; --text: #eee; --danger: #ff6b6b; --success: #1dd1a1; }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: var(--bg); color: var(--text); display: flex; height: 100vh; overflow: hidden; }
+        
+        #sidebar { width: 350px; background: var(--panel); border-right: 1px solid var(--border); display: flex; flex-direction: column; overflow-y: auto; }
+        #main { flex-grow: 1; display: flex; flex-direction: column; padding: 20px; gap: 20px; overflow-y: auto; }
+        .row { display: flex; gap: 20px; flex-grow: 1; }
+        .col { flex: 1; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 15px; display: flex; flex-direction: column; }
+        
+        .section { padding: 20px; border-bottom: 1px solid var(--border); }
+        .section-title { font-size: 14px; text-transform: uppercase; color: #888; margin-bottom: 15px; letter-spacing: 1px; font-weight: bold; }
+        
+        .radio-group { display: flex; gap: 10px; margin-bottom: 15px; }
+        .radio-group label { flex: 1; background: #2f3542; text-align: center; padding: 8px; border-radius: 4px; cursor: pointer; font-size: 14px; transition: 0.2s; border: 1px solid transparent; }
+        .radio-group input { display: none; }
+        .radio-group input:checked + label { background: rgba(0, 210, 211, 0.2); border-color: var(--accent); color: var(--accent); }
+        
+        input[type="text"] { width: 100%; padding: 8px; background: #111; color: #fff; border: 1px solid #555; border-radius: 4px; font-family: monospace; }
+        button { width: 100%; padding: 12px; background: var(--accent); color: #000; border: none; border-radius: 4px; font-weight: bold; cursor: pointer; transition: 0.2s; margin-bottom: 10px; }
+        button:hover { filter: brightness(1.1); }
+        button.secondary { background: #576574; color: #fff; }
+        
+        .slider-row { margin-bottom: 15px; }
+        .slider-row label { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 5px; color: #aaa; }
+        .slider-row input[type=range] { width: 100%; }
+
+        .metric { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px dashed #444; font-size: 14px; }
+        .metric-val { font-weight: bold; color: var(--accent); }
+        .math-box { background: #000; padding: 15px; border-radius: 6px; font-family: monospace; font-size: 14px; color: #a4b0be; text-align: center; border: 1px solid #444; margin-bottom: 10px;}
+        .math-box span.highlight { color: var(--accent); font-weight: bold;}
+        
+        canvas { background: #111; border-radius: 4px; width: 100%; height: 100%; min-height: 300px; object-fit: contain;}
+        .canvas-wrapper { flex-grow: 1; position: relative; }
+    </style>
+</head>
+<body>
+
+    <div id="sidebar">
+        <div class="section">
+            <h2 style="font-size: 18px; color: var(--accent); margin-bottom: 5px;">VİZAR Lab</h2>
+            <p style="font-size: 12px; color: #888;">Derin Öğrenme & Edge Optimizasyonu</p>
+        </div>
+
+        <div class="section">
+            <div class="section-title">1. Problem ve Mimari</div>
+            
+            <div class="radio-group">
+                <input type="radio" name="task" id="t-class" value="class" checked>
+                <label for="t-class">Sınıflandırma</label>
+                <input type="radio" name="task" id="t-reg" value="reg">
+                <label for="t-reg">Regresyon</label>
+            </div>
+            
+            <div class="radio-group">
+                <input type="radio" name="model" id="m-perc" value="perc" checked>
+                <label for="m-perc">Perceptron</label>
+                <input type="radio" name="model" id="m-nn" value="nn">
+                <label for="m-nn">Neural Network</label>
+            </div>
+
+            <div id="nn-layers-config" style="display: none; margin-bottom: 15px;">
+                <label style="font-size: 12px; color: #aaa; margin-bottom: 5px; display: block;">Gizli Katman Mimarisi (Virgülle ayırın):</label>
+                <input type="text" id="inp-layers" value="5, 4">
+            </div>
+            
+            <button id="btn-generate" class="secondary">Veriyi ve Ağı Sıfırla</button>
+        </div>
+
+        <div class="section">
+            <div class="section-title">2. Eğitim (Training)</div>
+            <button id="btn-train">Modeli Eğit (100 Epoch)</button>
+            <div class="metric"><span>Toplam Epoch:</span> <span id="val-epoch" class="metric-val">0</span></div>
+            <div class="metric"><span>Performans:</span> <span id="val-perf" class="metric-val">Bekleniyor</span></div>
+        </div>
+
+        <div class="section">
+            <div class="section-title">3. Edge AI Optimizasyonu</div>
+            <p style="font-size: 11px; color: #aaa; margin-bottom: 10px;">Modelin ağırlıklarını koparın veya bit çözünürlüğünü düşürerek uç cihaza (IoT) simüle edin.</p>
+            
+            <div class="slider-row">
+                <label><span>Budama Eşiği (Pruning)</span> <span id="val-prune">0.00</span></label>
+                <input type="range" id="sl-prune" min="0" max="2.0" step="0.05" value="0">
+            </div>
+            
+            <div class="slider-row">
+                <label><span>Bit Derinliği (Quantization)</span> <span id="val-bit">32-bit (Float)</span></label>
+                <input type="range" id="sl-bit" min="2" max="32" step="1" value="32">
+            </div>
+
+            <div class="metric"><span>Aktif Parametreler:</span> <span id="val-params" class="metric-val" style="color: var(--success);">0</span></div>
+            <div class="metric"><span>Tahmini Bellek:</span> <span id="val-mem" class="metric-val" style="color: var(--danger);">0 Bytes</span></div>
+        </div>
+    </div>
+
+    <div id="main">
+        <div class="math-box" id="math-display">Denklem Yükleniyor...</div>
+        
+        <div class="row">
+            <div class="col">
+                <h3 style="font-size: 15px; margin-bottom: 10px; color: #888;">Karar Düzlemi ve Tahminler</h3>
+                <div class="canvas-wrapper"><canvas id="canvas-data"></canvas></div>
+            </div>
+            <div class="col">
+                <h3 style="font-size: 15px; margin-bottom: 10px; color: #888;">Derin Ağ Topolojisi (Pruning Analizi)</h3>
+                <div class="canvas-wrapper"><canvas id="canvas-net"></canvas></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let state = {
+            task: 'class',
+            model: 'perc',
+            hiddenLayers: [5, 4], // Varsayılan Derin Ağ
+            arch: [], // Tam mimari [Girdi, Gizli1, Gizli2, ..., Çıktı]
+            epochs: 0, pruneThresh: 0, bitDepth: 32,
+            data: [], weights: [], performance: 0
+        };
+
+        const UI = {
+            taskRadios: document.querySelectorAll('input[name="task"]'),
+            modelRadios: document.querySelectorAll('input[name="model"]'),
+            nnConfig: document.getElementById('nn-layers-config'),
+            inpLayers: document.getElementById('inp-layers'),
+            btnGen: document.getElementById('btn-generate'),
+            btnTrain: document.getElementById('btn-train'),
+            slPrune: document.getElementById('sl-prune'), slBit: document.getElementById('sl-bit'),
+            valEpoch: document.getElementById('val-epoch'), valPerf: document.getElementById('val-perf'),
+            valPrune: document.getElementById('val-prune'), valBit: document.getElementById('val-bit'),
+            valParams: document.getElementById('val-params'), valMem: document.getElementById('val-mem'),
+            mathDisp: document.getElementById('math-display'),
+            ctxData: document.getElementById('canvas-data').getContext('2d'),
+            ctxNet: document.getElementById('canvas-net').getContext('2d')
+        };
+
+        const canvasW = 600, canvasH = 400;
+        document.getElementById('canvas-data').width = canvasW; document.getElementById('canvas-data').height = canvasH;
+        document.getElementById('canvas-net').width = canvasW; document.getElementById('canvas-net').height = canvasH;
+
+        function quantize(val, bits) {
+            if(bits === 32) return val;
+            const step = 6.0 / (Math.pow(2, bits) - 1);
+            return Math.round(val / step) * step;
+        }
+
+        function getOptW(val) {
+            if (Math.abs(val) < state.pruneThresh) return 0.0;
+            return quantize(val, state.bitDepth);
+        }
+
+        function tanh(x) { return Math.tanh(x); }
+        function tanh_d(x) { let t = Math.tanh(x); return 1 - t*t; }
+
+        function generateData() {
+            state.data = [];
+            for(let i=0; i<150; i++) {
+                if(state.task === 'class') {
+                    let x1 = (Math.random() * 10) - 5;
+                    let x2 = (Math.random() * 10) - 5;
+                    let y = state.model === 'perc' ? (1.2 * x1 - x2 > 0 ? 1 : -1) : (Math.sqrt(x1*x1 + x2*x2) < 3.5 ? 1 : -1);
+                    state.data.push({x: [x1, x2], y: y});
+                } else {
+                    let x = (Math.random() * 10) - 5;
+                    let y = state.model === 'perc' ? 0.8 * x + (Math.random()*2-1) : Math.sin(x) * 3 + (Math.random()*1-0.5);
+                    state.data.push({x: [x], y: y});
+                }
+            }
+        }
+
+        function initModel() {
+            let inputSize = state.task === 'class' ? 2 : 1;
+            
+            if(state.model === 'perc') {
+                state.arch = [inputSize, 1];
+                state.weights = { W: Array(inputSize).fill(0).map(()=>Math.random()*2-1), b: Math.random()*2-1 };
+            } else {
+                state.arch = [inputSize, ...state.hiddenLayers, 1];
+                state.weights = [];
+                for(let l=0; l<state.arch.length-1; l++) {
+                    let W = Array(state.arch[l]).fill(0).map(()=>Array(state.arch[l+1]).fill(0).map(()=>Math.random()*2-1));
+                    let b = Array(state.arch[l+1]).fill(0).map(()=>Math.random()*2-1);
+                    state.weights.push({W: W, b: b});
+                }
+            }
+            state.epochs = 0;
+            updateDenklem();
+            render();
+        }
+
+        function forward(xArray) {
+            if(state.model === 'perc') {
+                let sum = getOptW(state.weights.b);
+                for(let i=0; i<xArray.length; i++) sum += xArray[i] * getOptW(state.weights.W[i]);
+                return state.task === 'class' ? (sum > 0 ? 1 : -1) : sum;
+            } else {
+                let a = xArray;
+                for(let l=0; l<state.weights.length; l++) {
+                    let next_a = Array(state.arch[l+1]).fill(0);
+                    for(let j=0; j<state.arch[l+1]; j++) {
+                        let sum = getOptW(state.weights[l].b[j]);
+                        for(let i=0; i<state.arch[l]; i++) sum += a[i] * getOptW(state.weights[l].W[i][j]);
+                        next_a[j] = (l === state.weights.length - 1) ? sum : tanh(sum);
+                    }
+                    a = next_a;
+                }
+                return state.task === 'class' ? (a[0] > 0 ? 1 : -1) : a[0];
+            }
+        }
+
+        // Genelleştirilmiş Geri Yayılım (N-Katman için Backpropagation)
+        function trainEpochs(epochs) {
+            const lr = state.model === 'perc' ? 0.01 : 0.01; // Deep NN için LR
+            const numWeights = state.weights.length;
+
+            for(let e=0; e<epochs; e++) {
+                for(let p of state.data) {
+                    if(state.model === 'perc') {
+                        let sum = state.weights.b;
+                        for(let i=0; i<p.x.length; i++) sum += p.x[i] * state.weights.W[i];
+                        let error = p.y - sum;
+                        for(let i=0; i<p.x.length; i++) state.weights.W[i] += lr * error * p.x[i];
+                        state.weights.b += lr * error;
+                    } else {
+                        // 1. Forward Pass (Aktivasyonları Kaydet)
+                        let A = [p.x];
+                        let Z = [];
+                        for(let l=0; l<numWeights; l++) {
+                            let z = Array(state.arch[l+1]).fill(0);
+                            let a = Array(state.arch[l+1]).fill(0);
+                            for(let j=0; j<state.arch[l+1]; j++) {
+                                let sum = state.weights[l].b[j];
+                                for(let i=0; i<state.arch[l]; i++) {
+                                    sum += A[l][i] * state.weights[l].W[i][j];
+                                }
+                                z[j] = sum;
+                                a[j] = (l === numWeights - 1) ? sum : tanh(sum);
+                            }
+                            Z.push(z);
+                            A.push(a);
+                        }
+
+                        // 2. Backward Pass (Hata Gradyanlarını Hesapla)
+                        let error = p.y - A[numWeights][0];
+                        let deltas = [];
+                        deltas[numWeights - 1] = [error]; // Çıktı katmanı deltas
+
+                        for(let l = numWeights - 2; l >= 0; l--) {
+                            let delta = Array(state.arch[l+1]).fill(0);
+                            for(let i=0; i<state.arch[l+1]; i++) {
+                                let sum = 0;
+                                for(let j=0; j<state.arch[l+2]; j++) {
+                                    sum += deltas[l+1][j] * state.weights[l+1].W[i][j];
+                                }
+                                delta[i] = sum * tanh_d(Z[l][i]);
+                            }
+                            deltas[l] = delta;
+                        }
+
+                        // 3. Ağırlıkları Güncelle
+                        for(let l=0; l<numWeights; l++) {
+                            for(let j=0; j<state.arch[l+1]; j++) {
+                                state.weights[l].b[j] += lr * deltas[l][j];
+                                for(let i=0; i<state.arch[l]; i++) {
+                                    state.weights[l].W[i][j] += lr * A[l][i] * deltas[l][j];
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            state.epochs += epochs;
+            render();
+        }
+
+        function updateDenklem() {
+            let eq = "";
+            if(state.model === 'perc') {
+                eq = state.task === 'class' ? "Sınıflandırma = <span class='highlight'>sign</span> ( \u2211(w\u2092 \u00B7 x\u2092) + b )" : "Regresyon (y) = <span class='highlight'>\u2211(w\u2092 \u00B7 x\u2092) + b</span>";
+            } else {
+                let deepMath = "x";
+                for(let i=0; i<state.hiddenLayers.length; i++) { deepMath = `<span class='highlight'>tanh</span>(W<sub>${i+1}</sub> \u00B7 ${deepMath} + B<sub>${i+1}</sub>)`; }
+                eq = `Tahmin = ${state.task==='class'?"<span class='highlight'>sign</span>( ":""} W<sub>out</sub> \u00B7 [ ${deepMath} ] + B<sub>out</sub> ${state.task==='class'?" )":""}`;
+            }
+            UI.mathDisp.innerHTML = `Matematiksel Model: <br><br> ${eq}`;
+        }
+
+        function render() {
+            UI.valEpoch.innerText = state.epochs;
+            drawDataCanvas();
+            drawNetCanvas();
+            updateMetrics();
+        }
+
+        function drawDataCanvas() {
+            const ctx = UI.ctxData;
+            ctx.clearRect(0,0,canvasW, canvasH);
+            ctx.strokeStyle = '#333'; ctx.lineWidth = 1; ctx.beginPath();
+            ctx.moveTo(0, canvasH/2); ctx.lineTo(canvasW, canvasH/2);
+            ctx.moveTo(canvasW/2, 0); ctx.lineTo(canvasW/2, canvasH); ctx.stroke();
+
+            const scaleX = canvasW/12, scaleY = canvasH/12;
+            const toX = val => canvasW/2 + val*scaleX;
+            const toY = val => canvasH/2 - val*scaleY;
+
+            if(state.task === 'class') {
+                for(let px=0; px<canvasW; px+=8) {
+                    for(let py=0; py<canvasH; py+=8) {
+                        let pred = forward([(px - canvasW/2)/scaleX, -(py - canvasH/2)/scaleY]);
+                        ctx.fillStyle = pred > 0 ? 'rgba(0,210,211,0.2)' : 'rgba(255,107,107,0.2)';
+                        ctx.fillRect(px, py, 8, 8);
+                    }
+                }
+            } else {
+                ctx.strokeStyle = 'var(--accent)'; ctx.lineWidth = 3; ctx.beginPath();
+                for(let px=0; px<=canvasW; px+=2) {
+                    let predY = forward([(px - canvasW/2)/scaleX]);
+                    if(px===0) ctx.moveTo(px, toY(predY)); else ctx.lineTo(px, toY(predY));
+                }
+                ctx.stroke();
+            }
+
+            for(let p of state.data) {
+                ctx.beginPath();
+                if(state.task === 'class') {
+                    ctx.arc(toX(p.x[0]), toY(p.x[1]), 5, 0, Math.PI*2);
+                    ctx.fillStyle = p.y === 1 ? '#00d2d3' : '#ff6b6b';
+                } else {
+                    ctx.arc(toX(p.x[0]), toY(p.y), 4, 0, Math.PI*2);
+                    ctx.fillStyle = '#feca57';
+                }
+                ctx.fill(); ctx.strokeStyle='#111'; ctx.stroke();
+            }
+        }
+
+        function drawNetCanvas() {
+            const ctx = UI.ctxNet;
+            ctx.clearRect(0,0,canvasW, canvasH);
+            let activeWeights = 0, totalWeights = 0;
+
+            const drawEdge = (x1,y1, x2,y2, rawWeight) => {
+                totalWeights++;
+                let w = getOptW(rawWeight);
+                if(w === 0) return;
+                activeWeights++;
+                ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x2,y2);
+                ctx.strokeStyle = w > 0 ? '#1dd1a1' : '#ff6b6b';
+                ctx.lineWidth = Math.min(8, Math.max(0.5, Math.abs(w)*3));
+                ctx.globalAlpha = Math.min(1, Math.abs(w)+0.2);
+                ctx.stroke(); ctx.globalAlpha = 1.0;
+            };
+
+            const drawNode = (x,y, lbl) => {
+                ctx.beginPath(); ctx.arc(x,y, 16, 0, Math.PI*2);
+                ctx.fillStyle = '#2f3542'; ctx.fill();
+                ctx.strokeStyle = '#a4b0be'; ctx.lineWidth=2; ctx.stroke();
+                ctx.fillStyle = '#fff'; ctx.font="10px sans-serif"; ctx.textAlign="center"; ctx.textBaseline="middle";
+                ctx.fillText(lbl, x, y);
+            };
+
+            // Dinamik Katman Çizimi
+            const numLayers = state.arch.length;
+            const spaceX = canvasW / numLayers;
+            const nodesCoords = []; // Her katmandaki nöronların X,Y koordinatları
+
+            for(let l=0; l<numLayers; l++) {
+                let layerNodes = state.arch[l];
+                let spaceY = canvasH / (layerNodes + 1);
+                let currentX = (spaceX / 2) + (l * spaceX);
+                let coords = [];
+                for(let i=0; i<layerNodes; i++) {
+                    coords.push({x: currentX, y: spaceY * (i+1)});
+                }
+                nodesCoords.push(coords);
+            }
+
+            if(state.model === 'perc') {
+                for(let i=0; i<state.arch[0]; i++) drawEdge(nodesCoords[0][i].x, nodesCoords[0][i].y, nodesCoords[1][0].x, nodesCoords[1][0].y, state.weights.W[i]);
+                totalWeights++; if(getOptW(state.weights.b) !== 0) activeWeights++;
+            } else {
+                for(let l=0; l<state.weights.length; l++) {
+                    for(let i=0; i<state.arch[l]; i++) {
+                        for(let j=0; j<state.arch[l+1]; j++) {
+                            drawEdge(nodesCoords[l][i].x, nodesCoords[l][i].y, nodesCoords[l+1][j].x, nodesCoords[l+1][j].y, state.weights[l].W[i][j]);
+                        }
+                    }
+                    totalWeights += state.arch[l+1]; // Biasları total'e ekle
+                    for(let j=0; j<state.arch[l+1]; j++) if(getOptW(state.weights[l].b[j]) !== 0) activeWeights++;
+                }
+            }
+
+            // Düğümleri üste çiz
+            for(let l=0; l<numLayers; l++) {
+                for(let i=0; i<state.arch[l]; i++) {
+                    let lbl = l===0 ? `x${i+1}` : (l===numLayers-1 ? 'y' : `h${l},${i+1}`);
+                    drawNode(nodesCoords[l][i].x, nodesCoords[l][i].y, lbl);
+                }
+            }
+
+            UI.valParams.innerText = `${activeWeights} / ${totalWeights}`;
+            UI.valMem.innerText = `${(activeWeights * (state.bitDepth / 8)).toFixed(1)} Bytes`;
+        }
+
+        function updateMetrics() {
+            let err = 0, mseSum = 0;
+            for(let p of state.data) {
+                let pred = forward(p.x);
+                if(state.task === 'class') { if(pred !== p.y) err++; } 
+                else { mseSum += Math.pow(p.y - pred, 2); }
+            }
+            if(state.task === 'class') {
+                let acc = 100 - (err / state.data.length * 100);
+                UI.valPerf.innerText = `Accuracy: %${acc.toFixed(1)}`;
+                UI.valPerf.style.color = acc > 80 ? 'var(--success)' : (acc > 50 ? '#feca57' : 'var(--danger)');
+            } else {
+                let mse = mseSum / state.data.length;
+                UI.valPerf.innerText = `MSE: ${mse.toFixed(2)}`;
+                UI.valPerf.style.color = mse < 1.0 ? 'var(--success)' : (mse < 3.0 ? '#feca57' : 'var(--danger)');
+            }
+        }
+
+        // --- OLAY DİNLEYİCİLERİ ---
+        UI.taskRadios.forEach(r => r.addEventListener('change', (e) => { state.task = e.target.value; generateData(); initModel(); }));
+        UI.modelRadios.forEach(r => r.addEventListener('change', (e) => { 
+            state.model = e.target.value; 
+            UI.nnConfig.style.display = state.model === 'nn' ? 'block' : 'none';
+            initModel(); 
+        }));
+        UI.inpLayers.addEventListener('change', (e) => {
+            let parsed = e.target.value.split(',').map(n => parseInt(n.trim())).filter(n => !isNaN(n) && n > 0 && n <= 10);
+            if(parsed.length > 0) { state.hiddenLayers = parsed; initModel(); }
+        });
+        
+        UI.btnGen.addEventListener('click', () => { generateData(); initModel(); });
+        UI.btnTrain.addEventListener('click', () => trainEpochs(100)); // Hızlı öğrenme için 100 epoch
+        UI.slPrune.addEventListener('input', (e) => { state.pruneThresh = parseFloat(e.target.value); UI.valPrune.innerText = state.pruneThresh.toFixed(2); render(); });
+        UI.slBit.addEventListener('input', (e) => { state.bitDepth = parseInt(e.target.value); UI.valBit.innerText = state.bitDepth === 32 ? '32-bit' : `${state.bitDepth}-bit`; render(); });
+
+        generateData(); initModel();
+    </script>
+</body>
+</html>
